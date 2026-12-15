@@ -1,0 +1,17 @@
+services:
+  watch-echo:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
+    container_name: watch-echo
+    restart: unless-stopped
+    ports:
+      - "18765:18765"
+    environment:
+      - TZ=Asia/Shanghai
+      - BILI_ECHO_HOST=0.0.0.0
+      - BILI_ECHO_PORT=18765
+    volumes:
+      - ../data:/app/data
+      - ../logs:/app/logs
+      - ../exports:/app/exports

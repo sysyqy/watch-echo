@@ -1,0 +1,108 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 520" width="1200" height="520">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0b1020" />
+      <stop offset="55%" stop-color="#111933" />
+      <stop offset="100%" stop-color="#191630" />
+    </linearGradient>
+    <radialGradient id="glow1" cx="18%" cy="15%" r="55%">
+      <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.28" />
+      <stop offset="100%" stop-color="#38bdf8" stop-opacity="0" />
+    </radialGradient>
+    <radialGradient id="glow2" cx="85%" cy="82%" r="52%">
+      <stop offset="0%" stop-color="#8b5cf6" stop-opacity="0.26" />
+      <stop offset="100%" stop-color="#8b5cf6" stop-opacity="0" />
+    </radialGradient>
+    <linearGradient id="logo" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#0ea5e9" />
+      <stop offset="100%" stop-color="#4f46e5" />
+    </linearGradient>
+    <linearGradient id="barLearn" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#38bdf8" />
+      <stop offset="100%" stop-color="#6366f1" />
+    </linearGradient>
+    <linearGradient id="barEnt" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#f59e0b" />
+      <stop offset="100%" stop-color="#fb7185" />
+    </linearGradient>
+  </defs>
+
+  <rect width="1200" height="520" rx="28" fill="url(#bg)" />
+  <rect width="1200" height="520" rx="28" fill="url(#glow1)" />
+  <rect width="1200" height="520" rx="28" fill="url(#glow2)" />
+
+  <!-- Floating Glass Topbar Mockup -->
+  <rect x="44" y="34" width="1112" height="58" rx="20" fill="rgba(24,30,48,0.82)" stroke="rgba(255,255,255,0.14)" />
+  <rect x="62" y="47" width="32" height="32" rx="10" fill="url(#logo)" />
+  <circle cx="78" cy="63" r="3.5" fill="#fff" />
+  <path d="M71 57a8 8 0 0 0 0 12M85 57a8 8 0 0 1 0 12" stroke="#e0f2fe" stroke-width="2" stroke-linecap="round" fill="none" />
+  <text x="106" y="69" fill="#f8fafc" font-size="16" font-weight="700" font-family="PingFang SC, Microsoft YaHei, sans-serif">回响</text>
+
+  <!-- Platform Pill Switcher -->
+  <rect x="160" y="48" width="220" height="30" rx="15" fill="rgba(255,255,255,0.07)" stroke="rgba(255,255,255,0.1)" />
+  <rect x="164" y="51" width="52" height="24" rx="12" fill="rgba(88,166,255,0.28)" stroke="rgba(255,255,255,0.25)" />
+  <text x="190" y="67" text-anchor="middle" fill="#ffffff" font-size="12" font-weight="600" font-family="PingFang SC, Microsoft YaHei, sans-serif">全部</text>
+  <text x="242" y="67" text-anchor="middle" fill="#94a3b8" font-size="12" font-family="PingFang SC, Microsoft YaHei, sans-serif">B站</text>
+  <text x="294" y="67" text-anchor="middle" fill="#94a3b8" font-size="12" font-family="PingFang SC, Microsoft YaHei, sans-serif">抖音</text>
+  <text x="348" y="67" text-anchor="middle" fill="#94a3b8" font-size="12" font-family="PingFang SC, Microsoft YaHei, sans-serif">油管</text>
+
+  <!-- Center Nav -->
+  <rect x="470" y="47" width="286" height="32" rx="16" fill="rgba(255,255,255,0.06)" />
+  <rect x="474" y="50" width="66" height="26" rx="13" fill="rgba(255,255,255,0.14)" />
+  <text x="507" y="67" text-anchor="middle" fill="#ffffff" font-size="12.5" font-weight="600" font-family="PingFang SC, Microsoft YaHei, sans-serif">今日</text>
+  <text x="574" y="67" text-anchor="middle" fill="#94a3b8" font-size="12.5" font-family="PingFang SC, Microsoft YaHei, sans-serif">待看</text>
+  <text x="640" y="67" text-anchor="middle" fill="#94a3b8" font-size="12.5" font-family="PingFang SC, Microsoft YaHei, sans-serif">笔记</text>
+  <text x="714" y="67" text-anchor="middle" fill="#94a3b8" font-size="12.5" font-family="PingFang SC, Microsoft YaHei, sans-serif">年度报告</text>
+
+  <!-- Right Chip -->
+  <rect x="1030" y="48" width="110" height="30" rx="15" fill="rgba(255,255,255,0.08)" stroke="rgba(255,255,255,0.14)" />
+  <circle cx="1046" cy="63" r="9" fill="#38bdf8" fill-opacity="0.35" />
+  <text x="1064" y="67" fill="#f1f5f9" font-size="12" font-family="PingFang SC, Microsoft YaHei, sans-serif">状态浮窗</text>
+  <circle cx="1126" cy="63" r="3.5" fill="#34d399" />
+
+  <!-- Left Literary Headline -->
+  <text x="56" y="158" fill="#38bdf8" font-size="13" font-weight="600" letter-spacing="2" font-family="Inter, sans-serif">WATCH-ECHO · LOCAL-FIRST</text>
+  <text x="56" y="210" fill="#f8fafc" font-size="38" font-weight="700" font-family="PingFang SC, Microsoft YaHei, sans-serif">别让一整天，消失在无意识的滑动里</text>
+  <text x="56" y="250" fill="#cbd5e1" font-size="16" font-family="PingFang SC, Microsoft YaHei, sans-serif">纯本地多平台观影自省、收藏防吃灰、AI 复盘对话与年度报告</text>
+
+  <!-- Energy Card -->
+  <rect x="56" y="286" width="670" height="190" rx="22" fill="rgba(20,25,39,0.78)" stroke="rgba(255,255,255,0.11)" />
+  <text x="82" y="322" fill="#f1f5f9" font-size="15" font-weight="600" font-family="PingFang SC, Microsoft YaHei, sans-serif">今天的时间去哪了</text>
+  <text x="520" y="322" fill="#94a3b8" font-size="13" font-family="Consolas, monospace">学习 58% · 放松 31% · 日常 11%</text>
+  <rect x="82" y="342" width="618" height="14" rx="7" fill="#1e293b" />
+  <rect x="82" y="342" width="358" height="14" rx="7" fill="url(#barLearn)" />
+  <rect x="444" y="342" width="190" height="14" rx="7" fill="url(#barEnt)" />
+
+  <!-- 3 Mini KPI boxes inside -->
+  <rect x="82" y="378" width="194" height="76" rx="14" fill="rgba(255,255,255,0.04)" stroke="rgba(255,255,255,0.08)" />
+  <text x="98" y="402" fill="#94a3b8" font-size="12" font-family="PingFang SC, Microsoft YaHei, sans-serif">多平台分桶存档</text>
+  <text x="98" y="434" fill="#f8fafc" font-size="22" font-weight="700" font-family="PingFang SC, Microsoft YaHei, sans-serif">B站 · 抖音 · 油管</text>
+
+  <rect x="294" y="378" width="194" height="76" rx="14" fill="rgba(255,255,255,0.04)" stroke="rgba(255,255,255,0.08)" />
+  <text x="310" y="402" fill="#94a3b8" font-size="12" font-family="PingFang SC, Microsoft YaHei, sans-serif">知识笔记导出</text>
+  <text x="310" y="434" fill="#38bdf8" font-size="22" font-weight="700" font-family="Inter, sans-serif">Markdown / AI</text>
+
+  <rect x="506" y="378" width="194" height="76" rx="14" fill="rgba(255,255,255,0.04)" stroke="rgba(255,255,255,0.08)" />
+  <text x="522" y="402" fill="#94a3b8" font-size="12" font-family="PingFang SC, Microsoft YaHei, sans-serif">本地隐私主权</text>
+  <text x="522" y="434" fill="#34d399" font-size="22" font-weight="700" font-family="PingFang SC, Microsoft YaHei, sans-serif">100% 离线留盘</text>
+
+  <!-- Right Floating Liquid Glass Drawer Mockup -->
+  <rect x="756" y="132" width="398" height="344" rx="26" fill="rgba(26,33,52,0.88)" stroke="rgba(255,255,255,0.18)" />
+  <text x="784" y="170" fill="#f8fafc" font-size="16" font-weight="700" font-family="PingFang SC, Microsoft YaHei, sans-serif">年度回响 · 灵魂创作者</text>
+  <rect x="784" y="190" width="342" height="58" rx="14" fill="rgba(255,255,255,0.05)" stroke="rgba(255,255,255,0.09)" />
+  <circle cx="816" cy="219" r="18" fill="url(#logo)" />
+  <text x="846" y="214" fill="#f8fafc" font-size="14" font-weight="600" font-family="PingFang SC, Microsoft YaHei, sans-serif">硬核学习 · 深度长视频</text>
+  <text x="846" y="234" fill="#94a3b8" font-size="12" font-family="Consolas, monospace">24h 节律 · 热门交叉 · 反复二刷</text>
+
+  <rect x="784" y="264" width="342" height="76" rx="14" fill="rgba(56,189,248,0.10)" stroke="rgba(56,189,248,0.25)" />
+  <text x="802" y="292" fill="#38bdf8" font-size="13" font-weight="600" font-family="PingFang SC, Microsoft YaHei, sans-serif">AI 复盘对话 · 可撤销写入</text>
+  <text x="802" y="316" fill="#cbd5e1" font-size="12" font-family="PingFang SC, Microsoft YaHei, sans-serif">“今天那个教程其实没学会，帮我标成需回看”</text>
+
+  <rect x="784" y="356" width="164" height="94" rx="14" fill="rgba(255,255,255,0.05)" stroke="rgba(255,255,255,0.08)" />
+  <text x="800" y="382" fill="#94a3b8" font-size="12" font-family="PingFang SC, Microsoft YaHei, sans-serif">自定义本地备份</text>
+  <text x="800" y="418" fill="#f8fafc" font-size="18" font-weight="700" font-family="PingFang SC, Microsoft YaHei, sans-serif">一键直达目录</text>
+
+  <rect x="962" y="356" width="164" height="94" rx="14" fill="rgba(255,255,255,0.05)" stroke="rgba(255,255,255,0.08)" />
+  <text x="978" y="382" fill="#94a3b8" font-size="12" font-family="PingFang SC, Microsoft YaHei, sans-serif">无黑框单实例</text>
+  <text x="978" y="418" fill="#34d399" font-size="18" font-weight="700" font-family="PingFang SC, Microsoft YaHei, sans-serif">双击即开看板</text>
+</svg>

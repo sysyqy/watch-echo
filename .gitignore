@@ -1,0 +1,52 @@
+# 隐私数据与运行产物隔离（严禁提交到任何仓库）
+data/
+logs/
+exports/
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+*.csv
+*.xlsx
+*.jsonl
+*credential*
+*session*.json
+*cookie*
+
+# 密钥与本地环境
+.env
+.env.*
+*key*.json
+*secret*
+.venv/
+venv/
+__pycache__/
+*.pyc
+*.pyo
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# 构建与打包产物
+build/
+dist/
+*.spec
+*.egg-info/
+web/node_modules/
+web/dist/
+*.tsbuildinfo
+src/bili_echo/static/*
+!src/bili_echo/static/.gitkeep
+
+# 系统杂项
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# 本地规划、报告与过程文档
+plans/
+reports/
+PROGRESS.md
+ISSUES.md
+HANDOFF*.md

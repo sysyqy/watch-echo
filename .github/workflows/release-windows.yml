@@ -1,0 +1,54 @@
+name: Release Windows Bundle
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+
+      - name: Install Python 3.12
+        run: uv python install 3.12
+
+      - name: Sync dependencies & run tests
+        run: |
+          uv sync --python 3.12 --extra dev --extra desktop
+          uv run pytest -v
+
+      - name: Build Windows --onedir portable zip
+        shell: pwsh
+        run: .\scripts\build_windows.ps1
+
+      - name: Upload workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: watch-echo-windows-x64
+          path: |
+            dist/watch-echo-windows-x64.zip
+            dist/SHA256SUMS.txt
+
+      - name: Publish GitHub Release on tag
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist/watch-echo-windows-x64.zip
+            dist/SHA256SUMS.txt
+          generate_release_notes: true

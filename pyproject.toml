@@ -1,0 +1,51 @@
+[build-system]
+requires = ["hatchling>=1.25.0"]
+build-backend = "hatchling.build"
+
+[project]
+name = "watch-echo"
+version = "0.5.0"
+description = "回响 (watch-echo) — 本地运行的多平台观看记录归档、笔记整理与年度回顾工具"
+readme = "README.md"
+license = { file = "LICENSE" }
+requires-python = ">=3.11"
+authors = [
+  { name = "watch-echo Contributors" },
+]
+keywords = ["bilibili", "history", "json", "deepseek", "knowledge-base", "annual-report", "local-first"]
+dependencies = [
+  "fastapi>=0.115.0",
+  "python-multipart>=0.0.12",
+  "uvicorn>=0.32.0",
+  "httpx>=0.27.2",
+  "pydantic>=2.9.0",
+  "cryptography>=43.0.0",
+  "apscheduler>=3.10.4",
+  "jinja2>=3.1.4",
+  "qrcode>=7.4.2",
+  "pillow>=10.4.0",
+  "websockets>=13.0",
+]
+
+[project.optional-dependencies]
+desktop = [
+  "pystray>=0.19.5",
+]
+dev = [
+  "pytest>=8.3.0",
+  "pytest-asyncio>=0.24.0",
+  "pyinstaller>=6.10.0",
+]
+
+[project.scripts]
+watch-echo = "bili_echo.cli:main"
+bili-echo = "bili_echo.cli:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/bili_echo"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
