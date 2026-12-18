@@ -1,13 +1,16 @@
-/** 混合日期导航：严格单行防重叠顶栏 + 14 天横向日期条 + 精致 16 周迷你活跃热力图 + 展开式全历史月历。 */
+/** 复合日期导航：14 天横向日期条 + 20 周活跃热力图 + GitHub 风格近期活跃趋势图 + 展开月历。 */
 
 import React, { useMemo, useState } from "react";
-import { CalendarDay } from "../api";
+import type * as echarts from "echarts";
+import { CalendarDay, platformAccent, PlatformKey } from "../api";
+import { EChartBox } from "./Charts";
 import { IconCalendar, IconChevronLeft, IconChevronRight } from "./Icons";
 
 interface Props {
   days: CalendarDay[];
   today: string;
   selectedDate: string;
+  platform: PlatformKey;
   dark: boolean;
   onSelectDate: (date: string) => void;
 }
@@ -19,9 +22,22 @@ function shiftDateStr(dateStr: string, delta: number): string {
   return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, "0")}-${String(dt.getDate()).padStart(2, "0")}`;
 }
 
+function hexToRgb(hex: string): string {
+  const clean = hex.replace("#", "").trim();
+  if (clean.length !== 6) return "0,113,227";
+  return `${parseInt(clean.slice(0, 2), 16)},${parseInt(clean.slice(2, 4), 16)},${parseInt(clean.slice(4, 6), 16)}`;
+}
+
 const WEEKDAYS = ["日", "一", "二", "三", "四", "五", "六"];
 
-export const ContributionDatePicker: React.FC<Props> = ({ days, today, selectedDate, dark, onSelectDate }) => {
+export const ContributionDatePicker: React.FC<Props> = ({
+  days,
+  today,
+  selectedDate,
+  platform,
+  dark,
+  onSelectDate,
+}) => {
   const [windowEnd, setWindowEnd] = useState<string>(today);
   const [showMonthCal, setShowMonthCal] = useState(false);
   const [hovered, setHovered] = useState<CalendarDay | null>(null);
@@ -35,6 +51,8 @@ export const ContributionDatePicker: React.FC<Props> = ({ days, today, selectedD
   }, [days]);
 
   const maxCount = useMemo(() => Math.max(1, ...days.map((x) => x.count)), [days]);
+  const accent = platformAccent(platform, dark);
+  const accentRgb = useMemo(() => hexToRgb(accent), [accent]);
 
   const stripDays = useMemo(() => {
     const list: Array<{ date: string; mmdd: string; wk: string; count: number; minutes: number }> = [];
@@ -58,16 +76,16 @@ export const ContributionDatePicker: React.FC<Props> = ({ days, today, selectedD
     if (count === 0) return dark ? "rgba(255,255,255,0.07)" : "rgba(15,23,42,0.065)";
     const ratio = count / maxCount;
     if (dark) {
-      if (ratio < 0.3) return "rgba(59,130,246,0.34)";
-      if (ratio < 0.65) return "rgba(59,130,246,0.62)";
-      return "#3b82f6";
+      if (ratio < 0.3) return `rgba(${accentRgb},0.36)`;
+      if (ratio < 0.65) return `rgba(${accentRgb},0.64)`;
+      return accent;
     }
-    if (ratio < 0.3) return "rgba(29,78,216,0.26)";
-    if (ratio < 0.65) return "rgba(29,78,216,0.56)";
-    return "#1d4ed8";
+    if (ratio < 0.3) return `rgba(${accentRgb},0.28)`;
+    if (ratio < 0.65) return `rgba(${accentRgb},0.56)`;
+    return accent;
   };
 
-  // 精致固定比例近 20 周迷你热力图（绝不拉大变形，月份间隔 >= 3 周防重叠）
+  // 近 20 周热力图（放宽方格与月间隔防重叠）
   const miniHeat = useMemo(() => {
     if (!days.length) return { cells: [], weeks: 20, months: [] as Array<{ week: number; label: string }> };
     const firstDate = days[0].date;
@@ -85,7 +103,7 @@ export const ContributionDatePicker: React.FC<Props> = ({ days, today, selectedD
       const ym = item.date.slice(0, 7);
       if (!seenM.has(ym)) {
         seenM.add(ym);
-        if (week - lastMonthWeek >= 3) {
+        if (week - lastMonthWeek >= 4) {
           months.push({ week, label: `${Number(item.date.slice(5, 7))}月` });
           lastMonthWeek = week;
         }
@@ -95,6 +113,54 @@ export const ContributionDatePicker: React.FC<Props> = ({ days, today, selectedD
     const weeks = Math.max(1, ...cells.map((c) => c.week + 1));
     return { cells, weeks, months };
   }, [days]);
+
+  // 右侧配套 GitHub 风格近 21 天活跃柱状分布图（消除右侧留白）
+  const trendOption = useMemo<echarts.EChartsOption>(() => {
+    const slice = days.slice(-21);
+    const muted = dark ? "#8b94a8" : "#697284";
+    const line = dark ? "rgba(255,255,255,0.06)" : "rgba(15,23,42,0.06)";
+    return {
+      grid: { left: 26, right: 8, top: 10, bottom: 20 },
+      tooltip: {
+        trigger: "axis",
+        confine: true,
+        formatter: (params: unknown) => {
+          const arr = Array.isArray(params) ? params : [];
+          if (!arr.length) return "";
+          const item = slice[arr[0].dataIndex];
+          if (!item) return "";
+          return `<strong>${item.date}</strong><br/>观看 ${item.count} 条 · ${item.minutes} 分钟`;
+        },
+      },
+      xAxis: {
+        type: "category",
+        data: slice.map((x) => x.date.slice(5)),
+        axisLine: { lineStyle: { color: line } },
+        axisLabel: { color: muted, fontSize: 10, interval: 4 },
+        axisTick: { show: false },
+      },
+      yAxis: {
+        type: "value",
+        minInterval: 1,
+        splitLine: { lineStyle: { color: line } },
+        axisLabel: { color: muted, fontSize: 10 },
+      },
+      series: [
+        {
+          name: "日频次",
+          type: "bar",
+          barMaxWidth: 10,
+          data: slice.map((x) => ({
+            value: x.count,
+            itemStyle: {
+              color: x.date === selectedDate ? accent : `rgba(${accentRgb},${dark ? 0.55 : 0.45})`,
+              borderRadius: [4, 4, 0, 0],
+            },
+          })),
+        },
+      ],
+    };
+  }, [days, selectedDate, accent, accentRgb, dark]);
 
   const monthCells = useMemo(() => {
     const first = new Date(calYear, calMonth - 1, 1);
@@ -127,15 +193,14 @@ export const ContributionDatePicker: React.FC<Props> = ({ days, today, selectedD
   const canNextWindow = windowEnd < today;
   const activeInfo = hovered || dayMap.get(selectedDate);
 
-  const hCell = 11;
-  const hGap = 3;
-  const hTop = 15;
+  const hCell = 13.5;
+  const hGap = 3.5;
+  const hTop = 18;
   const hWidth = miniHeat.weeks * (hCell + hGap);
   const hHeight = hTop + 7 * (hCell + hGap);
 
   return (
     <div className="card" style={{ padding: "18px 22px", display: "grid", gap: 14 }}>
-      {/* 左右严格两端对齐单行头部，彻底避免按钮挤压 */}
       <div className="contrib-header">
         <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
           <span style={{ fontWeight: 600, fontSize: 15 }}>近期足迹</span>
@@ -176,7 +241,6 @@ export const ContributionDatePicker: React.FC<Props> = ({ days, today, selectedD
         </div>
       </div>
 
-      {/* 14 天横向日期条 */}
       <div className="date-strip">
         {stripDays.map((item) => {
           const isSel = item.date === selectedDate;
@@ -198,33 +262,23 @@ export const ContributionDatePicker: React.FC<Props> = ({ days, today, selectedD
         })}
       </div>
 
-      {/* 底部并置精致迷你活跃热力图（固定 11px 小格） + 汇总信息 */}
-      <div
-        style={{
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "space-between",
-          gap: 16,
-          flexWrap: "wrap",
-          paddingTop: 10,
-          borderTop: "1px solid var(--line)",
-        }}
-      >
-        <div style={{ overflowX: "auto", maxWidth: "100%" }}>
+      {/* 左：20 周活跃热力图；右：近 21 天活跃趋势图，消除宽屏大块留白 */}
+      <div className="contrib-bottom-grid">
+        <div className="heatmap-fade" style={{ display: "grid", gap: 6, overflowX: "auto", maxWidth: "100%" }}>
           <svg
             width={hWidth}
             height={hHeight}
             viewBox={`0 0 ${hWidth} ${hHeight}`}
             onPointerLeave={() => setHovered(null)}
-            style={{ display: "block" }}
+            style={{ display: "block", maxWidth: "100%", height: "auto" }}
           >
             {miniHeat.months.map((m) => (
               <text
                 key={`${m.week}-${m.label}`}
                 x={m.week * (hCell + hGap)}
-                y={10}
+                y={12}
                 fill={dark ? "#8b94a8" : "#697284"}
-                fontSize="10"
+                fontSize="10.5"
               >
                 {m.label}
               </text>
@@ -238,11 +292,11 @@ export const ContributionDatePicker: React.FC<Props> = ({ days, today, selectedD
                   y={hTop + c.dow * (hCell + hGap)}
                   width={hCell}
                   height={hCell}
-                  rx={2.5}
+                  rx={3}
                   fill={fillFor(c.day.count)}
                   stroke={isSel ? (dark ? "#ffffff" : "#151821") : "none"}
                   strokeWidth={isSel ? 1.5 : 0}
-                  style={{ cursor: "pointer" }}
+                  style={{ cursor: "pointer", transition: "fill 0.22s ease" }}
                   onPointerEnter={() => setHovered(c.day)}
                   onClick={() => {
                     onSelectDate(c.day.date);
@@ -252,16 +306,24 @@ export const ContributionDatePicker: React.FC<Props> = ({ days, today, selectedD
               );
             })}
           </svg>
+          <div className="mono" style={{ fontSize: 12, color: "var(--muted)" }}>
+            {activeInfo
+              ? `${activeInfo.date} 观看 ${activeInfo.count} 条，约 ${activeInfo.minutes} 分钟（学习 ${activeInfo.learning_minutes} 分钟）`
+              : `${selectedDate} 暂无记录`}
+          </div>
         </div>
 
-        <div className="mono" style={{ fontSize: 12.5, color: "var(--muted)" }}>
-          {activeInfo
-            ? `${activeInfo.date} 观看 ${activeInfo.count} 条，约 ${activeInfo.minutes} 分钟（学习 ${activeInfo.learning_minutes} 分钟）`
-            : `${selectedDate} 暂无记录`}
+        <div className="card-subtle" style={{ padding: "10px 12px", display: "grid", gap: 4 }}>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 12 }}>
+            <span style={{ color: "var(--muted)", fontWeight: 500 }}>近 3 周日活跃分布</span>
+            <span className="mono" style={{ color: "var(--accent)", fontSize: 11.5 }}>
+              {selectedDate.slice(5)}
+            </span>
+          </div>
+          <EChartBox option={trendOption} height={116} />
         </div>
       </div>
 
-      {/* 展开式任意月份网格日历 */}
       {showMonthCal && (
         <div className="card-subtle sub-stage" style={{ display: "grid", gap: 10 }}>
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>

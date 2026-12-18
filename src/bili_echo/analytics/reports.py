@@ -72,6 +72,7 @@ def build_daily_stats(
     entertainment_count = 0
     general_count = 0
     completed_count = 0
+    viewed_count = 0
     in_progress_count = 0
     suspected_reset_count = 0
     skimmed_count = 0
@@ -108,6 +109,8 @@ def build_daily_stats(
 
         if status == "completed":
             completed_count += 1
+        elif status == "viewed":
+            viewed_count += 1
         elif status == "in_progress":
             in_progress_count += 1
         elif status == "suspected_reset":
@@ -216,6 +219,7 @@ def build_daily_stats(
         "general_minutes": round(general_sec / 60, 1),
         "learning_ratio": learning_ratio,
         "completed_count": completed_count,
+        "viewed_count": viewed_count,
         "in_progress_count": in_progress_count,
         "suspected_reset_count": suspected_reset_count,
         "skimmed_count": skimmed_count,
@@ -312,6 +316,11 @@ def build_anti_dust_list(
             "title": it["title"],
             "author_name": it.get("author_name", ""),
             "tname": it.get("tname") or it.get("tag_name") or "",
+            "topic_label": normalize_topic_name(
+                str(it.get("tname") or ""),
+                str(it.get("tag_name") or ""),
+                str(it.get("title") or ""),
+            ),
             "cover": it.get("cover", ""),
             "url": it.get("url", ""),
             "duration": dur,
@@ -413,6 +422,7 @@ def build_annual_report(
     late_night_count = 0
     late_night_sec = 0
     completed_count = 0
+    viewed_count = 0
     total_events = 0
 
     spirit_food: list[dict[str, Any]] = []
@@ -452,6 +462,8 @@ def build_annual_report(
 
         if status == "completed":
             completed_count += 1
+        elif status == "viewed":
+            viewed_count += 1
 
         daily_heatmap[vdate]["count"] += 1
         daily_heatmap[vdate]["minutes"] = round(daily_heatmap[vdate]["minutes"] + est / 60, 1)
@@ -508,6 +520,11 @@ def build_annual_report(
             "title": it["title"],
             "author_name": author,
             "tname": zone,
+            "topic_label": normalize_topic_name(
+                zone,
+                str(it.get("tag_name") or ""),
+                str(it.get("title") or ""),
+            ),
             "cover": it.get("cover", ""),
             "url": it.get("url", ""),
             "view_date": vdate,
@@ -583,7 +600,8 @@ def build_annual_report(
     peak_hour = hourly_counts.index(max(hourly_counts)) if any(hourly_counts) else 21
     learning_ratio = round(learning_sec / total_sec * 100, 1) if total_sec > 0 else 0.0
     late_night_ratio = round(late_night_count / len(items) * 100, 1) if items else 0.0
-    completion_rate = round(completed_count / len(items) * 100, 1) if items else 0.0
+    trackable_count = max(0, len(items) - viewed_count)
+    completion_rate = round(completed_count / trackable_count * 100, 1) if trackable_count > 0 else 0.0
     device_labels = {"web": "电脑网页", "mobile": "手机 App", "pad": "平板", "tv": "电视端", "unknown": "其他终端"}
     total_dev = sum(device_counts.values()) or 1
     device_breakdown = [
@@ -663,6 +681,7 @@ def build_annual_report(
             "learning_ratio": learning_ratio,
             "completion_rate": completion_rate,
             "completed_count": completed_count,
+            "viewed_count": viewed_count,
             "rewatch_count": len(rewatched),
             "late_night_count": late_night_count,
             "late_night_ratio": late_night_ratio,
@@ -689,11 +708,13 @@ def build_annual_report(
     }
 
 
-def render_standalone_annual_html(annual: dict[str, Any], user_name: str = "B站观众") -> str:
-    """生成离线可双击打开的单文件交互式年度报告 HTML（贯彻 Apple Design 极简栅格、零 Emoji）。"""
+def render_standalone_annual_html(annual: dict[str, Any], user_name: str = "观影人") -> str:
+    """生成离线可双击打开的单文件交互式年度报告 HTML。"""
     year = annual["year"]
+    plat = str(annual.get("platform") or "all")
+    plat_brand = {"all": "回响", "bilibili": "哔哩回响", "douyin": "抖音回响", "youtube": "油管回响"}.get(plat, "回响")
     s = annual["summary"]
-    safe_user = html.escape(user_name or "B站观众")
+    safe_user = html.escape(user_name or "观影人")
 
     max_month_min = max(
         [m["learning_minutes"] + m["entertainment_minutes"] + m["general_minutes"] for m in annual["monthly_drift"]]
@@ -766,7 +787,7 @@ def render_standalone_annual_html(annual: dict[str, Any], user_name: str = "B站
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>哔哩回响 · {year} 年度报告（{safe_user}）</title>
+  <title>{plat_brand} · {year} 年度报告（{safe_user}）</title>
   <style>
     :root {{
       --bg: #F5F5F7;
@@ -861,8 +882,8 @@ def render_standalone_annual_html(annual: dict[str, Any], user_name: str = "B站
 <body>
   <main class="wrap">
     <section class="hero">
-      <div class="eyebrow">BILI-ECHO · {year} ANNUAL REPORT</div>
-      <h1>{safe_user} 的 {year} 年哔哩回响</h1>
+      <div class="eyebrow">WATCH-ECHO · {year} ANNUAL REPORT</div>
+      <h1>{safe_user} 的 {year} 年{plat_brand}</h1>
       <p class="sub">由本地历史记录档案离线生成，共跨越 {s['active_days']} 个活跃日，最长连续陪伴 {s['longest_streak']} 天。</p>
       <div class="tags">{tags_html}</div>
     </section>
@@ -911,12 +932,12 @@ def render_standalone_annual_html(annual: dict[str, Any], user_name: str = "B站
     </section>
 
     <section class="card">
-      <h2>年度灵魂 UP 主</h2>
-      <div class="creators-grid">{"".join(creator_rows) if creator_rows else "<p class='muted'>暂无 UP 主数据</p>"}</div>
+      <h2>年度灵魂创作者</h2>
+      <div class="creators-grid">{"".join(creator_rows) if creator_rows else "<p class='muted'>暂无创作者数据</p>"}</div>
     </section>
 
     <footer>
-      本页面由开源工具 哔哩回响（bili-echo）纯本地离线生成，不包含任何网络追踪脚本。
+      本页面由开源工具 回响（watch-echo）纯本地离线生成，不包含任何网络追踪脚本。
     </footer>
   </main>
 </body>

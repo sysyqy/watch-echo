@@ -104,7 +104,7 @@ PRESET_PROVIDERS: list[dict[str, str]] = [
 
 VALID_KB_STATUSES = {"inbox", "mastered", "review", "dismissed"}
 VALID_CATEGORIES = {"learning", "entertainment", "general"}
-VALID_WATCH_STATUSES = {"completed", "in_progress", "skimmed", "suspected_reset"}
+VALID_WATCH_STATUSES = {"completed", "viewed", "in_progress", "skimmed", "suspected_reset"}
 
 
 class BudgetExceededError(RuntimeError):
@@ -616,11 +616,12 @@ class BYOKAIClient:
         user_message: str,
         recent_items: list[dict[str, Any]],
         conversation_history: list[dict[str, str]] | None = None,
+        stats_context: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
-        """专属复盘对话：回答疑问，并按需修改本地知识状态、学习/娱乐分类、观看状态与分类反思记录。"""
+        """专属复盘对话：基于准确统计上下文回答问题，并支持修改本地状态、分类与反思笔记。"""
         catalog = []
         valid_keys: set[str] = set()
-        for it in recent_items[:20]:
+        for it in recent_items[:55]:
             k = str(it["item_key"])
             valid_keys.add(k)
             catalog.append(
@@ -628,37 +629,49 @@ class BYOKAIClient:
                     "k": k,
                     "p": it.get("platform") or "bilibili",
                     "t": it.get("title"),
-                    "z": it.get("tname") or it.get("tag_name"),
+                    "z": it.get("topic_label") or it.get("tname") or it.get("tag_name"),
                     "d": it.get("view_date"),
                     "cat": it.get("category_type"),
                     "ws": it.get("watch_status"),
                     "ks": it.get("knowledge_status") or "none",
                     "note": it.get("user_note") or "",
-                    "sum": (it.get("knowledge_summary") or it.get("bili_summary") or it.get("subtitle_excerpt") or "")[:180],
+                    "sum": (it.get("knowledge_summary") or it.get("bili_summary") or it.get("subtitle_excerpt") or "")[:120],
                 }
             )
 
         system_prompt = (
-            "你是「回响」复盘助手，可改本地状态(mastered/review/inbox/dismissed)、分类(learning/entertainment/general)、观看状态(completed/in_progress/skimmed)、user_note 与 reflections(存入本地分类 JSON)。"
-            "只用给定 k 作 item_key；纯聊天不改数据时 actions 和 reflections 返回 []；禁用 emoji。"
-            '只返回合法 JSON：{"reply":"回复","actions":[{"item_key":"...","status":"review","category_type":"learning","watch_status":"in_progress","user_note":"备注","topic_tags":[],"reason":"原因"}],"reflections":[{"category":"reflection","title":"标题","content":"内容"}]}'
+            "你是「回响」观影复盘助手，可改本地状态(mastered/review/inbox/dismissed)、分类(learning/entertainment/general)、观看状态(completed/viewed/in_progress/skimmed)、user_note 与 reflections。\n"
+            "硬性规则：\n"
+            "1. 提及某天或总体的观看条数与时长时，必须严格以统计汇总(daily_counts_last_14d 与 overview_counts)为准，绝不能靠数明细列表推算总数；若用户问今天而今天汇总无记录，请如实说明今天暂无观看记录，不要拿前几天的数据充数。\n"
+            "2. 可参考 user_notes 了解用户过往个人笔记。\n"
+            "3. 修改视频记录时只能使用给定列表中的 k 作为 item_key；纯聊天不修改数据时 actions 返回 []；禁用 emoji。\n"
+            '只返回合法 JSON：{"reply":"回复正文","actions":[{"item_key":"...","status":"review","category_type":"learning","watch_status":"in_progress","user_note":"备注","topic_tags":[],"reason":"原因"}],"reflections":[{"category":"reflection","title":"标题","content":"内容"}]}'
         )
 
         messages: list[dict[str, str]] = [
             {"role": "system", "content": system_prompt},
+        ]
+        if stats_context:
+            messages.append(
+                {
+                    "role": "system",
+                    "content": "真实统计汇总与个人笔记（JSON）：\n" + json.dumps(stats_context, ensure_ascii=False),
+                }
+            )
+        messages.append(
             {
                 "role": "system",
-                "content": "用户近期观看记录目录（JSON）：\n" + json.dumps(catalog, ensure_ascii=False),
-            },
-        ]
-        for turn in (conversation_history or [])[-6:]:
+                "content": "相关观看明细目录（JSON，最多 55 条，勿把它当成全天总数）：\n" + json.dumps(catalog, ensure_ascii=False),
+            }
+        )
+        for turn in (conversation_history or [])[-8:]:
             role = turn.get("role")
             text = str(turn.get("content") or "").strip()
             if role in {"user", "assistant"} and text:
                 messages.append({"role": role, "content": text})
         messages.append({"role": "user", "content": user_message})
 
-        res = await self.chat_completion(messages, max_tokens=1300, temperature=0.25)
+        res = await self.chat_completion(messages, max_tokens=1400, temperature=0.25)
         parsed = self.parse_chat_review_output(res["content"], valid_keys)
         return {
             "reply": parsed["reply"],

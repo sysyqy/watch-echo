@@ -21,6 +21,7 @@ class AppPaths:
     covers_cache_dir: Path
     sessions_dir: Path
     static_dir: Path
+    extension_dir: Path
     db_path: Path
     key_path: Path
     cred_path: Path
@@ -81,6 +82,7 @@ def resolve_paths(data_dir_override: str | Path | None = None) -> AppPaths:
         covers_cache_dir=data_dir / "cache" / "covers",
         sessions_dir=data_dir / "sessions",
         static_dir=static_dir,
+        extension_dir=root_dir / "extension",
         db_path=db_path,
         key_path=data_dir / ".local_key",
         cred_path=data_dir / "credentials.enc",

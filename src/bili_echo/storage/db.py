@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
+import uuid
 from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -39,6 +40,17 @@ def now_iso() -> str:
 
 def date_from_ts(ts: int) -> str:
     return datetime.fromtimestamp(max(0, int(ts)), tz=CN_TZ).strftime("%Y-%m-%d")
+
+
+def _attach_topic_label(row: dict[str, Any]) -> dict[str, Any]:
+    from bili_echo.analytics.reports import normalize_topic_name
+
+    row["topic_label"] = normalize_topic_name(
+        str(row.get("tname") or ""),
+        str(row.get("tag_name") or ""),
+        str(row.get("title") or ""),
+    )
+    return row
 
 
 class LocalDatabase:
@@ -241,6 +253,30 @@ class LocalDatabase:
                     undone INTEGER DEFAULT 0,
                     created_at TEXT NOT NULL
                 );
+
+                CREATE TABLE IF NOT EXISTS ai_conversations (
+                    id TEXT PRIMARY KEY,
+                    title TEXT NOT NULL,
+                    platform TEXT NOT NULL DEFAULT 'all',
+                    created_at TEXT NOT NULL,
+                    updated_at TEXT NOT NULL
+                );
+
+                CREATE TABLE IF NOT EXISTS ai_messages (
+                    id TEXT PRIMARY KEY,
+                    conversation_id TEXT NOT NULL,
+                    role TEXT NOT NULL,
+                    content TEXT NOT NULL,
+                    batch_id TEXT NOT NULL DEFAULT '',
+                    changes_json TEXT NOT NULL DEFAULT '[]',
+                    reflections_json TEXT NOT NULL DEFAULT '[]',
+                    undone INTEGER NOT NULL DEFAULT 0,
+                    model TEXT NOT NULL DEFAULT '',
+                    tokens_used INTEGER NOT NULL DEFAULT 0,
+                    created_at TEXT NOT NULL
+                );
+
+                CREATE INDEX IF NOT EXISTS idx_ai_messages_conv ON ai_messages(conversation_id, created_at);
                 """
             )
             # 兼容旧库平滑补列
@@ -594,7 +630,7 @@ class LocalDatabase:
                 """,
                 params,
             ).fetchall()
-            return [dict(r) for r in rows]
+            return [_attach_topic_label(dict(r)) for r in rows]
 
     def get_recent_items_for_ai(self, limit: int = 45, platform: str = "all") -> list[dict[str, Any]]:
         p_clause = "WHERE h.platform = ?" if platform and platform != "all" else ""
@@ -612,6 +648,79 @@ class LocalDatabase:
                 LEFT JOIN video_contents c ON h.item_key = c.item_key
                 {p_clause}
                 ORDER BY h.view_at DESC
+                LIMIT ?
+                """,
+                params,
+            ).fetchall()
+            return [_attach_topic_label(dict(r)) for r in rows]
+
+    def get_daily_summary_for_ai(self, days: int = 14, platform: str = "all") -> list[dict[str, Any]]:
+        today_str = datetime.now(tz=CN_TZ).strftime("%Y-%m-%d")
+        start_str = (datetime.now(tz=CN_TZ).date() - timedelta(days=max(1, days) - 1)).strftime("%Y-%m-%d")
+        p_clause = " AND platform = ?" if platform and platform != "all" else ""
+        params: list[Any] = [start_str, today_str]
+        if p_clause:
+            params.append(platform)
+        with self.connect() as conn:
+            rows = conn.execute(
+                f"""
+                SELECT view_date,
+                       COUNT(*) AS total,
+                       ROUND(COALESCE(SUM(estimated_watch_seconds), 0) / 60.0, 1) AS minutes,
+                       SUM(CASE WHEN category_type = 'learning' THEN 1 ELSE 0 END) AS learning,
+                       SUM(CASE WHEN category_type = 'entertainment' THEN 1 ELSE 0 END) AS entertainment,
+                       SUM(CASE WHEN watch_status = 'completed' THEN 1 ELSE 0 END) AS completed,
+                       SUM(CASE WHEN watch_status = 'viewed' THEN 1 ELSE 0 END) AS viewed,
+                       SUM(CASE WHEN watch_status IN ('in_progress', 'suspected_reset') THEN 1 ELSE 0 END) AS in_progress
+                FROM history_items
+                WHERE view_date >= ? AND view_date <= ? {p_clause}
+                GROUP BY view_date
+                ORDER BY view_date DESC
+                """,
+                params,
+            ).fetchall()
+            return [dict(r) for r in rows]
+
+    def get_items_for_dates_ai(self, dates: list[str], limit: int = 40, platform: str = "all") -> list[dict[str, Any]]:
+        clean_dates = [d for d in dates if d]
+        if not clean_dates:
+            return []
+        placeholders = ",".join("?" for _ in clean_dates)
+        p_clause = " AND h.platform = ?" if platform and platform != "all" else ""
+        params: list[Any] = [*clean_dates]
+        if p_clause:
+            params.append(platform)
+        params.append(limit)
+        with self.connect() as conn:
+            rows = conn.execute(
+                f"""
+                SELECT h.item_key, h.platform, h.bvid, h.title, h.author_name, h.tname, h.tag_name,
+                       h.duration, h.progress, h.view_date, h.watch_status, h.watch_count,
+                       h.category_type, h.device_type,
+                       k.status AS knowledge_status, k.ai_summary AS knowledge_summary,
+                       k.user_note, c.bili_summary, c.subtitle_excerpt, c.description AS content_desc
+                FROM history_items h
+                LEFT JOIN knowledge_items k ON h.item_key = k.item_key
+                LEFT JOIN video_contents c ON h.item_key = c.item_key
+                WHERE h.view_date IN ({placeholders}) {p_clause}
+                ORDER BY h.view_at DESC
+                LIMIT ?
+                """,
+                params,
+            ).fetchall()
+            return [_attach_topic_label(dict(r)) for r in rows]
+
+    def get_recent_user_notes_for_ai(self, limit: int = 20, platform: str = "all") -> list[dict[str, Any]]:
+        p_clause = " AND h.platform = ?" if platform and platform != "all" else ""
+        params: list[Any] = [platform, limit] if p_clause else [limit]
+        with self.connect() as conn:
+            rows = conn.execute(
+                f"""
+                SELECT k.item_key, h.title, h.platform, k.status, k.user_note, h.view_date
+                FROM knowledge_items k
+                JOIN history_items h ON k.item_key = h.item_key
+                WHERE TRIM(COALESCE(k.user_note, '')) != '' {p_clause}
+                ORDER BY k.updated_at DESC
                 LIMIT ?
                 """,
                 params,
@@ -680,7 +789,7 @@ class LocalDatabase:
                 """,
                 [*params, limit, offset],
             ).fetchall()
-        return {"total": int(total), "items": [dict(r) for r in rows]}
+        return {"total": int(total), "items": [_attach_topic_label(dict(r)) for r in rows]}
 
     def get_item(self, item_key: str) -> dict[str, Any] | None:
         with self.connect() as conn:
@@ -1038,7 +1147,7 @@ class LocalDatabase:
                 )
             row = conn.execute(
                 """
-                SELECT k.*, h.title, h.author_name, h.tag_name, h.tname, h.url, h.cover,
+                SELECT k.*, h.platform, h.title, h.author_name, h.tag_name, h.tname, h.url, h.cover,
                        h.duration, h.progress, h.view_at, h.view_date, h.watch_status,
                        h.watch_count, h.device_type, h.category_type, h.is_fav, h.is_coin
                 FROM knowledge_items k
@@ -1047,12 +1156,19 @@ class LocalDatabase:
                 """,
                 (item_key,),
             ).fetchone()
-            return dict(row) if row else {"item_key": item_key}
+            if not row:
+                return {"item_key": item_key}
+            d = dict(row)
+            d["takeaways"] = json.loads(d.get("takeaways_json") or "[]")
+            d["topic_tags"] = json.loads(d.get("topic_tags_json") or "[]")
+            return _attach_topic_label(d)
 
     def list_knowledge_items(self, status: str = "", limit: int = 100, platform: str = "all") -> list[dict[str, Any]]:
         clauses = ["1=1"]
         params: list[Any] = []
-        if status and status != "all":
+        if status == "active":
+            clauses.append("k.status != 'dismissed'")
+        elif status and status != "all":
             clauses.append("k.status = ?")
             params.append(status)
         if platform and platform != "all":
@@ -1077,7 +1193,7 @@ class LocalDatabase:
                 d = dict(r)
                 d["takeaways"] = json.loads(d.pop("takeaways_json") or "[]")
                 d["topic_tags"] = json.loads(d.pop("topic_tags_json") or "[]")
-                out.append(d)
+                out.append(_attach_topic_label(d))
             return out
 
     def save_ai_action_log(
@@ -1131,6 +1247,118 @@ class LocalDatabase:
 
             conn.execute("UPDATE ai_action_logs SET undone = 1 WHERE batch_id = ?", (batch_id,))
         return {"batch_id": batch_id, "restored": restored, "message": f"已撤销 {restored} 条 AI 自动标注"}
+
+    # ---------- AI 对话会话持久化 ----------
+
+    def create_ai_conversation(self, title: str = "新对话", platform: str = "all") -> dict[str, Any]:
+        cid = uuid.uuid4().hex[:12]
+        now = now_iso()
+        clean_title = (title or "新对话").strip()[:48] or "新对话"
+        with self.connect() as conn:
+            conn.execute(
+                "INSERT INTO ai_conversations(id, title, platform, created_at, updated_at) VALUES (?, ?, ?, ?, ?)",
+                (cid, clean_title, platform or "all", now, now),
+            )
+        return {"id": cid, "title": clean_title, "platform": platform or "all", "created_at": now, "updated_at": now}
+
+    def list_ai_conversations(self, limit: int = 50) -> list[dict[str, Any]]:
+        with self.connect() as conn:
+            rows = conn.execute(
+                """
+                SELECT c.*, COUNT(m.id) AS message_count
+                FROM ai_conversations c
+                LEFT JOIN ai_messages m ON c.id = m.conversation_id
+                GROUP BY c.id
+                ORDER BY c.updated_at DESC
+                LIMIT ?
+                """,
+                (limit,),
+            ).fetchall()
+            return [dict(r) for r in rows]
+
+    def get_ai_conversation(self, conv_id: str) -> dict[str, Any] | None:
+        with self.connect() as conn:
+            conv = conn.execute("SELECT * FROM ai_conversations WHERE id = ?", (conv_id,)).fetchone()
+            if not conv:
+                return None
+            msgs = conn.execute(
+                "SELECT * FROM ai_messages WHERE conversation_id = ? ORDER BY created_at ASC, rowid ASC",
+                (conv_id,),
+            ).fetchall()
+            out_msgs = []
+            for m in msgs:
+                d = dict(m)
+                d["changes"] = json.loads(d.pop("changes_json") or "[]")
+                d["reflections"] = json.loads(d.pop("reflections_json") or "[]")
+                d["undone"] = bool(d.get("undone"))
+                out_msgs.append(d)
+            res = dict(conv)
+            res["messages"] = out_msgs
+            return res
+
+    def append_ai_message(
+        self,
+        conversation_id: str,
+        role: str,
+        content: str,
+        *,
+        batch_id: str = "",
+        changes: list[dict[str, Any]] | None = None,
+        reflections: list[dict[str, Any]] | None = None,
+        model: str = "",
+        tokens_used: int = 0,
+    ) -> dict[str, Any]:
+        mid = uuid.uuid4().hex[:14]
+        now = now_iso()
+        with self.connect() as conn:
+            conv = conn.execute("SELECT id, title FROM ai_conversations WHERE id = ?", (conversation_id,)).fetchone()
+            if conv is None:
+                title_init = content.strip()[:28] if role == "user" else "新对话"
+                conn.execute(
+                    "INSERT INTO ai_conversations(id, title, platform, created_at, updated_at) VALUES (?, ?, 'all', ?, ?)",
+                    (conversation_id, title_init or "新对话", now, now),
+                )
+            elif role == "user" and str(conv["title"]) in {"", "新对话"}:
+                conn.execute(
+                    "UPDATE ai_conversations SET title = ?, updated_at = ? WHERE id = ?",
+                    (content.strip()[:28] or "新对话", now, conversation_id),
+                )
+            else:
+                conn.execute("UPDATE ai_conversations SET updated_at = ? WHERE id = ?", (now, conversation_id))
+
+            conn.execute(
+                """
+                INSERT INTO ai_messages(
+                    id, conversation_id, role, content, batch_id, changes_json,
+                    reflections_json, undone, model, tokens_used, created_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?)
+                """,
+                (
+                    mid,
+                    conversation_id,
+                    role,
+                    content,
+                    batch_id,
+                    json.dumps(changes or [], ensure_ascii=False),
+                    json.dumps(reflections or [], ensure_ascii=False),
+                    model,
+                    int(tokens_used or 0),
+                    now,
+                ),
+            )
+        return {"id": mid, "conversation_id": conversation_id, "role": role, "content": content, "created_at": now}
+
+    def mark_ai_message_undone(self, batch_id: str) -> None:
+        if not batch_id:
+            return
+        with self.connect() as conn:
+            conn.execute("UPDATE ai_messages SET undone = 1 WHERE batch_id = ?", (batch_id,))
+
+    def delete_ai_conversation(self, conv_id: str) -> bool:
+        with self.connect() as conn:
+            conn.execute("DELETE FROM ai_messages WHERE conversation_id = ?", (conv_id,))
+            cur = conn.execute("DELETE FROM ai_conversations WHERE id = ?", (conv_id,))
+            return int(cur.rowcount or 0) > 0
 
     # ---------- 日报与同步记录 ----------
 
@@ -1316,6 +1544,8 @@ class LocalDatabase:
                 DELETE FROM creator_avatars;
                 DELETE FROM popular_videos;
                 DELETE FROM ai_action_logs;
+                DELETE FROM ai_messages;
+                DELETE FROM ai_conversations;
                 DELETE FROM app_state;
                 """
             )

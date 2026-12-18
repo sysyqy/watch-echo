@@ -107,6 +107,17 @@ class ChatReviewRequest(BaseModel):
     message: str = Field(..., min_length=1, max_length=2000)
     history: list[dict[str, str]] = Field(default_factory=list)
     platform: str = "all"
+    conversation_id: str = ""
+
+
+class PlatformSessionStartRequest(BaseModel):
+    mode: str = Field(default="auto", pattern="^(auto|qr|window)$")
+
+
+class ExtensionIngestRequest(BaseModel):
+    platform: str = Field(..., pattern="^(douyin|youtube)$")
+    payloads: list[Any] = Field(default_factory=list)
+    history_rows: list[dict[str, Any]] = Field(default_factory=list)
 
 
 class KnowledgeUpdateRequest(BaseModel):
@@ -122,6 +133,7 @@ class ImportJsonBody(BaseModel):
 
 class SyncRunRequest(BaseModel):
     full_backfill: bool = False
+    async_mode: bool = False
 
 
 class BrowserSyncRequest(BaseModel):
@@ -169,6 +181,7 @@ def create_app(
         finally:
             if scheduler is not None:
                 scheduler.stop()
+            service.capture_mgr.stop_all()
 
     app = FastAPI(
         title="回响 (Echo)",
@@ -186,7 +199,7 @@ def create_app(
             "http://127.0.0.1:18765",
             "http://localhost:18765",
         ],
-        allow_origin_regex=r"^https?://(localhost|127\.0\.0\.1|192\.168\.\d+\.\d+|10\.\d+\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+)(:\d+)?$",
+        allow_origin_regex=r"^https?://(localhost|127\.0\.0\.1|192\.168\.\d+\.\d+|10\.\d+\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+)(:\d+)?$|^chrome-extension://[a-z0-9]+$|^extension://[a-z0-9]+$",
         allow_credentials=True,
         allow_methods=["*"],
         allow_headers=["*"],
@@ -377,9 +390,15 @@ def create_app(
     async def sync_run(body: SyncRunRequest | None = None) -> dict[str, Any]:
         req = body or SyncRunRequest()
         try:
+            if req.async_mode:
+                return service.start_bilibili_sync_async(full_backfill=req.full_backfill)
             return await service.run_bilibili_sync(full_backfill=req.full_backfill)
         except Exception as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    @app.get("/api/sync/status")
+    def sync_status() -> dict[str, Any]:
+        return service.get_sync_status()
 
     @app.post("/api/sync/browser", dependencies=[Depends(require_consent)])
     def sync_browser(body: BrowserSyncRequest) -> dict[str, Any]:
@@ -426,11 +445,29 @@ def create_app(
     # ---------- 抖音 / 油管独立窗口登录直采 & 清理旧版网页脏数据 ----------
 
     @app.post("/api/platforms/{platform}/session/start", dependencies=[Depends(require_consent)])
-    def platform_session_start(platform: str) -> dict[str, Any]:
+    def platform_session_start(platform: str, body: PlatformSessionStartRequest | None = None) -> dict[str, Any]:
         if platform not in {"douyin", "youtube"}:
             raise HTTPException(status_code=400, detail="仅支持启动 douyin 或 youtube 登录采集窗口")
         try:
-            return service.capture_mgr.start_session(platform)
+            mode = body.mode if body is not None else "auto"
+            return service.capture_mgr.start_session(platform, mode=mode)
+        except Exception as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    @app.post("/api/platforms/{platform}/session/reveal", dependencies=[Depends(require_consent)])
+    def platform_session_reveal(platform: str) -> dict[str, Any]:
+        if platform not in {"douyin", "youtube"}:
+            raise HTTPException(status_code=400, detail="不支持该平台")
+        return service.capture_mgr.reveal_session(platform)
+
+    @app.post("/api/platforms/extension/ingest", dependencies=[Depends(require_consent)])
+    def platform_extension_ingest(body: ExtensionIngestRequest) -> dict[str, Any]:
+        try:
+            return service.ingest_extension_payload(
+                body.platform,
+                payloads=body.payloads,
+                history_rows=body.history_rows,
+            )
         except Exception as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
 
@@ -490,16 +527,41 @@ def create_app(
     @app.post("/api/ai/chat-review", dependencies=[Depends(require_consent)])
     async def ai_chat_review(body: ChatReviewRequest) -> dict[str, Any]:
         try:
-            return await service.chat_review(body.message, body.history, platform=body.platform)
+            return await service.chat_review(
+                body.message,
+                body.history,
+                platform=body.platform,
+                conversation_id=body.conversation_id,
+            )
         except BudgetExceededError as exc:
             raise HTTPException(status_code=429, detail=str(exc)) from exc
         except Exception as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
 
+    @app.get("/api/ai/conversations")
+    def ai_conversations() -> dict[str, Any]:
+        return {"items": service.db.list_ai_conversations(limit=50)}
+
+    @app.get("/api/ai/conversations/{conv_id}")
+    def ai_conversation_detail(conv_id: str) -> dict[str, Any]:
+        conv = service.db.get_ai_conversation(conv_id)
+        if not conv:
+            raise HTTPException(status_code=404, detail="对话记录不存在")
+        return conv
+
+    @app.delete("/api/ai/conversations/{conv_id}")
+    def ai_conversation_delete(conv_id: str) -> dict[str, Any]:
+        ok = service.db.delete_ai_conversation(conv_id)
+        if not ok:
+            raise HTTPException(status_code=404, detail="对话记录不存在")
+        return {"status": "deleted", "id": conv_id}
+
     @app.post("/api/ai/chat-review/undo/{batch_id}", dependencies=[Depends(require_consent)])
     def ai_chat_review_undo(batch_id: str) -> dict[str, Any]:
         try:
-            return service.db.undo_ai_action_batch(batch_id)
+            res = service.db.undo_ai_action_batch(batch_id)
+            service.db.mark_ai_message_undone(batch_id)
+            return res
         except ValueError as exc:
             raise HTTPException(status_code=404, detail=str(exc)) from exc
 
@@ -592,15 +654,20 @@ def create_app(
         plat = normalize_platform(platform)
         items = service.db.list_knowledge_items(status=status, limit=300, platform=plat)
         if zone.strip():
-            items = [x for x in items if zone.strip().lower() in f"{x.get('tname', '')} {x.get('tag_name', '')}".lower()]
+            z_low = zone.strip().lower()
+            items = [
+                x for x in items
+                if z_low == str(x.get("topic_label") or "").lower()
+                or z_low in f"{x.get('topic_label', '')} {x.get('tname', '')} {x.get('tag_name', '')}".lower()
+            ]
         if q.strip():
             kw = q.strip().lower()
             items = [
                 x for x in items
-                if kw in f"{x.get('title', '')} {x.get('author_name', '')} {x.get('ai_summary', '')} {x.get('user_note', '')} {' '.join(x.get('topic_tags') or [])}".lower()
+                if kw in f"{x.get('title', '')} {x.get('author_name', '')} {x.get('topic_label', '')} {x.get('ai_summary', '')} {x.get('user_note', '')} {' '.join(x.get('topic_tags') or [])}".lower()
             ]
-        all_items = service.db.list_knowledge_items(status="all", limit=500, platform=plat)
-        zones = sorted({str(x.get("tname") or x.get("tag_name") or "").strip() for x in all_items if (x.get("tname") or x.get("tag_name"))})
+        all_items = service.db.list_knowledge_items(status="active" if status == "active" else "all", limit=500, platform=plat)
+        zones = sorted({str(x.get("topic_label") or x.get("tname") or "").strip() for x in all_items if (x.get("topic_label") or x.get("tname"))})
         return {
             "items": items,
             "zones": zones[:30],
@@ -623,7 +690,11 @@ def create_app(
         return JSONResponse(content={"path": str(out_path), "filename": out_path.name, "markdown": md_text})
 
     @app.patch("/api/knowledge/{item_key:path}")
-    def knowledge_update(item_key: str, body: KnowledgeUpdateRequest) -> dict[str, Any]:
+    def knowledge_update(
+        item_key: str,
+        body: KnowledgeUpdateRequest,
+        platform: str = Query(default="all"),
+    ) -> dict[str, Any]:
         if not service.db.get_item(item_key):
             raise HTTPException(status_code=404, detail="视频记录不存在")
         updated = service.db.upsert_knowledge_item(
@@ -631,7 +702,7 @@ def create_app(
             status=body.status,
             user_note=body.user_note,
         )
-        return {"item": updated, "counts": service.db.get_overview_counts()["knowledge_counts"]}
+        return {"item": updated, "counts": service.db.get_overview_counts(platform=normalize_platform(platform))["knowledge_counts"]}
 
     # ---------- 历史模糊检索 ----------
 

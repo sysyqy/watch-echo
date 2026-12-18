@@ -197,3 +197,45 @@ export const IconTrash: React.FC<IconProps> = ({ size = 14 }) => (
     <path d="M4 5.5h12M8 5.5V3.8h4v1.7M6 5.5l.6 10.2a1.2 1.2 0 0 0 1.2 1.1h4.4a1.2 1.2 0 0 0 1.2-1.1L14 5.5" />
   </svg>
 );
+
+export const IconPlus: React.FC<IconProps> = ({ size = 15 }) => (
+  <svg {...base(size)}>
+    <path d="M10 4v12M4 10h12" />
+  </svg>
+);
+
+export const IconExpand: React.FC<IconProps> = ({ size = 14 }) => (
+  <svg {...base(size)}>
+    <path d="M12.5 3.5h4v4M16.5 3.5l-5 5M7.5 16.5h-4v-4M3.5 16.5l5-5" />
+  </svg>
+);
+
+export const ProviderAvatar: React.FC<{ provider?: string; size?: number }> = ({ provider = "deepseek", size = 28 }) => {
+  const p = provider.toLowerCase();
+  if (p === "deepseek") {
+    return (
+      <span className="provider-avatar provider-deepseek" style={{ width: size, height: size }} title="DeepSeek">
+        <svg width={Math.round(size * 0.62)} height={Math.round(size * 0.62)} viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+          <path d="M21 11.4c-.7 4.4-4.7 7.6-9.7 7.6-4.7 0-8.3-2.9-8.3-6.8 0-3.2 2.4-6.1 6-6.9 1.6-.4 3.4 0 4.6 1 .5.4 1.2.4 1.7-.1.9-.9 2.3-1.4 3.7-1.1-1 .9-1.5 2-1.3 3.1.2.9 1.2 1.6 2.5 1.7.5 0 .9.7.8 1.5z" />
+        </svg>
+      </span>
+    );
+  }
+  const map: Record<string, { label: string; bg: string; fg: string }> = {
+    siliconflow: { label: "硅", bg: "rgba(124, 58, 237, 0.16)", fg: "#7c3aed" },
+    g_family: { label: "G", bg: "rgba(37, 99, 235, 0.16)", fg: "#2563eb" },
+    o_family: { label: "O", bg: "rgba(16, 185, 129, 0.16)", fg: "#059669" },
+    c_family: { label: "C", bg: "rgba(217, 119, 6, 0.16)", fg: "#d97706" },
+    ollama: { label: "L", bg: "rgba(71, 85, 105, 0.18)", fg: "#475569" },
+  };
+  const info = map[p] || { label: "AI", bg: "var(--accent-soft)", fg: "var(--accent)" };
+  return (
+    <span
+      className="provider-avatar"
+      style={{ width: size, height: size, background: info.bg, color: info.fg }}
+      title={provider}
+    >
+      {info.label}
+    </span>
+  );
+};

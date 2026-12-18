@@ -37,6 +37,8 @@ export const VideoCard: React.FC<Props> = ({ item, busyTldr, onTldr, onMarkStatu
   const thumb = coverSrc(item.cover, item.item_key);
   const kbBadge = item.knowledge_status ? KB_BADGE[item.knowledge_status] : null;
   const plat = item.platform || "bilibili";
+  const hasSummary = Boolean(item.knowledge_summary);
+  const topicText = item.topic_label || item.tname || item.tag_name || "综合内容";
 
   return (
     <div className="bili-card">
@@ -72,7 +74,7 @@ export const VideoCard: React.FC<Props> = ({ item, busyTldr, onTldr, onMarkStatu
 
         <div className="bili-meta">
           <span style={{ color: "var(--text)", fontWeight: 600 }}>{item.author_name || "未知创作者"}</span>
-          <span>{item.tname || item.tag_name || "未分类"}</span>
+          <span>{topicText}</span>
           {item.view_at > 0 && <span className="mono">{formatDateTimeFull(item.view_at)} 观看</span>}
           {dev && <span className="pill">{dev}</span>}
           {totalPages > 1 && (
@@ -87,6 +89,7 @@ export const VideoCard: React.FC<Props> = ({ item, busyTldr, onTldr, onMarkStatu
           {item.category_type === "learning" && <span className="pill pill-accent">学习输入</span>}
           {item.category_type === "entertainment" && <span className="pill">轻松解压</span>}
           {kbBadge && <span className={`pill ${kbBadge.tone}`}>{kbBadge.text}</span>}
+          {hasSummary && <span className="pill">已提炼</span>}
           {watchCount > 1 && (
             <span className="pill pill-night num">
               <IconRepeat size={12} /> 二刷 ×{watchCount}
@@ -122,16 +125,21 @@ export const VideoCard: React.FC<Props> = ({ item, busyTldr, onTldr, onMarkStatu
 
       <div className="bili-actions">
         {onTldr && (
-          <button type="button" className="btn btn-sm btn-soft" disabled={busyTldr} onClick={() => onTldr(item.item_key)}>
+          <button
+            type="button"
+            className={`btn btn-sm ${hasSummary ? "" : "btn-soft"}`}
+            disabled={busyTldr}
+            onClick={() => onTldr(item.item_key)}
+          >
             <IconSpark size={13} />
-            {busyTldr ? "提炼中..." : "提炼要点"}
+            {busyTldr ? "提炼中..." : hasSummary ? "重新提炼" : "提炼要点"}
           </button>
         )}
         <div style={{ display: "flex", gap: 6, flexWrap: "wrap", justifyContent: "flex-end" }}>
           {onMarkStatus && (
             <>
               {item.knowledge_status !== "mastered" && (
-                <button type="button" className="btn btn-sm" onClick={() => onMarkStatus(item.item_key, "mastered")}>
+                <button type="button" className="btn btn-sm btn-ok" onClick={() => onMarkStatus(item.item_key, "mastered")}>
                   <IconCheck size={12} /> 标为学会
                 </button>
               )}

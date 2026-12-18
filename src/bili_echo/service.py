@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+import asyncio
 import base64
 import io
 import json
 import re
 import shutil
 import socket
+import threading
 import uuid
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -23,6 +25,7 @@ from bili_echo.analytics.reports import (
     build_anti_dust_list,
     build_daily_stats,
     build_local_fallback_markdown,
+    normalize_topic_name,
     render_standalone_annual_html,
 )
 from bili_echo.bilibili.auth import BiliAuthManager
@@ -30,8 +33,12 @@ from bili_echo.bilibili.content import BiliContentExtractor
 from bili_echo.bilibili.history import BiliHistorySyncer, parse_external_history_json
 from bili_echo.desktop.tray import open_local_path
 from bili_echo.paths import AppPaths, resolve_paths
-from bili_echo.platforms.browser_sync import sync_from_local_browsers
-from bili_echo.platforms.edge_cdp import PlatformCaptureManager
+from bili_echo.platforms.browser_sync import parse_browser_history_rows, sync_from_local_browsers
+from bili_echo.platforms.edge_cdp import (
+    PlatformCaptureManager,
+    parse_douyin_api_payload,
+    parse_youtube_innertube_payload,
+)
 from bili_echo.platforms.importers import parse_archive_zip_bytes, parse_douyin_history, parse_youtube_history
 from bili_echo.storage.archive import MonthlyJsonArchive
 from bili_echo.storage.crypto import LocalVault
@@ -70,7 +77,80 @@ class BiliEchoService:
             self.paths,
             on_ingest=lambda items, src: self.ingest_items(items, source=src),
             get_settings=lambda: self.db.get_settings(),
+            on_finish=self._on_capture_finished,
         )
+        self._sync_lock = threading.Lock()
+        self._sync_task: asyncio.Task[Any] | None = None
+        self._sync_state: dict[str, Any] = {
+            "running": False,
+            "full_backfill": False,
+            "stage": "idle",
+            "pages_fetched": 0,
+            "items_fetched": 0,
+            "new_count": 0,
+            "message": "",
+            "started_at": "",
+            "finished_at": "",
+            "error": "",
+            "result": None,
+        }
+
+    def _on_capture_finished(self, plat: str, fetched: int, new_cnt: int, message: str) -> None:
+        self.db.record_sync_run(now_iso(), "success", fetched, new_cnt, f"{plat}_cdp", message)
+
+    def get_sync_status(self) -> dict[str, Any]:
+        with self._sync_lock:
+            return dict(self._sync_state)
+
+    def start_bilibili_sync_async(self, *, full_backfill: bool = True) -> dict[str, Any]:
+        with self._sync_lock:
+            if self._sync_state.get("running"):
+                return dict(self._sync_state)
+            self._sync_state = {
+                "running": True,
+                "full_backfill": full_backfill,
+                "stage": "starting",
+                "pages_fetched": 0,
+                "items_fetched": 0,
+                "new_count": 0,
+                "message": "正在启动 B站全量拉取..." if full_backfill else "正在启动 B站增量同步...",
+                "started_at": now_iso(),
+                "finished_at": "",
+                "error": "",
+                "result": None,
+            }
+
+        async def _runner() -> None:
+            try:
+                res = await self.run_bilibili_sync(full_backfill=full_backfill)
+                with self._sync_lock:
+                    self._sync_state.update(
+                        {
+                            "running": False,
+                            "stage": "done",
+                            "pages_fetched": int(res.get("pages_fetched", 0)),
+                            "items_fetched": int(res.get("fetched", 0)),
+                            "new_count": int(res.get("new", 0)),
+                            "message": str(res.get("message") or "同步完成"),
+                            "finished_at": now_iso(),
+                            "error": "",
+                            "result": res,
+                        }
+                    )
+            except Exception as exc:
+                with self._sync_lock:
+                    self._sync_state.update(
+                        {
+                            "running": False,
+                            "stage": "error",
+                            "message": str(exc),
+                            "finished_at": now_iso(),
+                            "error": str(exc),
+                        }
+                    )
+
+        self._sync_task = asyncio.create_task(_runner())
+        return self.get_sync_status()
 
     def today_str(self) -> str:
         return datetime.now(tz=CN_TZ).strftime("%Y-%m-%d")
@@ -132,11 +212,24 @@ class BiliEchoService:
         started = now_iso()
         settings = self.db.get_settings()
         latest_ts = self.db.get_latest_view_at(platform="bilibili")
+
+        def _on_progress(prog: dict[str, Any]) -> None:
+            with self._sync_lock:
+                self._sync_state.update(
+                    {
+                        "stage": prog.get("stage", "history"),
+                        "pages_fetched": int(prog.get("pages_fetched", 0)),
+                        "items_fetched": int(prog.get("items_fetched", 0)),
+                        "message": str(prog.get("message") or ""),
+                    }
+                )
+
         try:
             res = await self.syncer.fetch_incremental(
                 latest_view_at=latest_ts,
                 full_backfill=full_backfill,
                 settings=settings,
+                on_progress=_on_progress,
             )
             ingest = self.ingest_items(res["items"], source="bilibili_api")
             toview_cnt = self.db.replace_toview(res.get("toview") or []) if res.get("toview") is not None else 0
@@ -296,7 +389,58 @@ class BiliEchoService:
             "local_url": local_url,
             "lan_url": lan_url,
             "qr_data_uri": qr_data_uri,
+            "firewall_command": f'New-NetFirewallRule -DisplayName "Watch Echo LAN {port}" -Direction Inbound -Protocol TCP -LocalPort {port} -Profile Private -Action Allow',
+            "http_note": "局域网 HTTP 仅在自家 Wi-Fi 内网传输，公共证书机构无法为 192.168.x.x 签发受信任 HTTPS，浏览器提示不安全属正常现象。",
         }
+
+    def ingest_extension_payload(
+        self,
+        platform: str,
+        *,
+        payloads: list[Any] | None = None,
+        history_rows: list[dict[str, Any]] | None = None,
+    ) -> dict[str, Any]:
+        """接收浏览器伴随扩展回传的油管或抖音记录，合并精确浏览时间戳与视频元信息。"""
+        plat = normalize_platform(platform)
+        if plat not in {"douyin", "youtube"}:
+            raise ValueError("扩展仅支持同步 douyin 或 youtube")
+
+        started = now_iso()
+        settings = self.db.get_settings()
+        src = f"{plat}_extension"
+
+        hist_items = parse_browser_history_rows(history_rows or [], plat, settings=settings)
+        hist_map: dict[str, dict[str, Any]] = {it["item_key"]: it for it in hist_items}
+        for it in hist_items:
+            it["source"] = src
+
+        merged: dict[str, dict[str, Any]] = {}
+        for p in payloads or []:
+            parsed = (
+                parse_youtube_innertube_payload(p, settings=settings, source=src)
+                if plat == "youtube"
+                else parse_douyin_api_payload(p, settings=settings, source=src)
+            )
+            for it in parsed:
+                key = it["item_key"]
+                if key in merged:
+                    continue
+                exact = hist_map.pop(key, None)
+                if exact and int(exact.get("view_at") or 0) > 0:
+                    it["view_at"] = exact["view_at"]
+                    it["view_date"] = exact["view_date"]
+                    it["watch_count"] = max(int(it.get("watch_count") or 1), int(exact.get("watch_count") or 1))
+                merged[key] = it
+
+        for key, rest in hist_map.items():
+            merged.setdefault(key, rest)
+
+        all_items = sorted(merged.values(), key=lambda x: int(x.get("view_at") or 0), reverse=True)
+        ingest = self.ingest_items(all_items, source=src)
+        label = "油管" if plat == "youtube" else "抖音"
+        msg = f"扩展同步{label} {ingest['fetched']} 条（新增 {ingest['new']} 条）"
+        self.db.record_sync_run(started, "success", ingest["fetched"], ingest["new"], src, msg)
+        return {"status": "success", "platform": plat, **ingest, "message": msg}
 
     def sync_platform_from_browser(self, platform: str, days: int = 180) -> dict[str, Any]:
         """无感扫描本机 Edge / Chrome 历史记录，一键提取抖音或油管观看足迹。"""
@@ -598,23 +742,117 @@ class BiliEchoService:
 
         return batch_id, applied
 
+    def _extract_target_dates(self, text: str) -> list[str]:
+        today_dt = datetime.now(tz=CN_TZ).date()
+        dates: list[str] = []
+
+        def _add(d_str: str) -> None:
+            if d_str not in dates:
+                dates.append(d_str)
+
+        if "今天" in text or "今日" in text:
+            _add(today_dt.strftime("%Y-%m-%d"))
+        if "昨天" in text or "昨日" in text:
+            _add((today_dt - timedelta(days=1)).strftime("%Y-%m-%d"))
+        if "前天" in text:
+            _add((today_dt - timedelta(days=2)).strftime("%Y-%m-%d"))
+        for y, m, d in re.findall(r"(20\d{2})[-/年](\d{1,2})[-/月](\d{1,2})", text):
+            try:
+                dt = datetime(int(y), int(m), int(d)).date()
+                if dt <= today_dt:
+                    _add(dt.strftime("%Y-%m-%d"))
+            except ValueError:
+                pass
+        for m, d in re.findall(r"(?<!\d)(\d{1,2})月(\d{1,2})[日号]?", text):
+            try:
+                dt = datetime(today_dt.year, int(m), int(d)).date()
+                if dt > today_dt:
+                    dt = datetime(today_dt.year - 1, int(m), int(d)).date()
+                _add(dt.strftime("%Y-%m-%d"))
+            except ValueError:
+                pass
+        return dates
+
     async def chat_review(
         self,
         user_message: str,
         conversation_history: list[dict[str, str]] | None = None,
         platform: str = "all",
+        conversation_id: str = "",
     ) -> dict[str, Any]:
         if not self.ai_client.is_ready():
             raise RuntimeError("请先配置并启用 AI 密钥，再开启复盘对话。")
-        recent = self.db.get_recent_items_for_ai(limit=45, platform=normalize_platform(platform))
-        res = await self.ai_client.chat_review(user_message, recent, conversation_history)
+        plat = normalize_platform(platform)
+        target_dates = self._extract_target_dates(user_message)
+        date_items = self.db.get_items_for_dates_ai(target_dates, limit=35, platform=plat) if target_dates else []
+        recent = self.db.get_recent_items_for_ai(limit=45, platform=plat)
+
+        merged_items: list[dict[str, Any]] = []
+        seen_keys: set[str] = set()
+        for it in [*date_items, *recent]:
+            k = str(it["item_key"])
+            if k not in seen_keys:
+                seen_keys.add(k)
+                merged_items.append(it)
+            if len(merged_items) >= 55:
+                break
+
+        stats_context = {
+            "today": self.today_str(),
+            "platform": plat,
+            "overview_counts": self.db.get_overview_counts(platform=plat),
+            "daily_counts_last_14d": self.db.get_daily_summary_for_ai(days=14, platform=plat),
+            "user_notes": self.db.get_recent_user_notes_for_ai(limit=20, platform=plat),
+        }
+
+        conv_id = conversation_id.strip()
+        conv_title = user_message.strip()[:28] or "新对话"
+        history_turns = conversation_history or []
+        if conv_id:
+            existing_conv = self.db.get_ai_conversation(conv_id)
+            if existing_conv:
+                conv_title = existing_conv["title"]
+                if not history_turns:
+                    history_turns = [
+                        {"role": str(m["role"]), "content": str(m["content"])}
+                        for m in existing_conv.get("messages", [])[-8:]
+                    ]
+        else:
+            created = self.db.create_ai_conversation(title=conv_title, platform=plat)
+            conv_id = created["id"]
+
+        res = await self.ai_client.chat_review(
+            user_message,
+            merged_items,
+            history_turns,
+            stats_context=stats_context,
+        )
         batch_id, applied = self.apply_ai_review_actions(user_message, res["reply"], res["actions"])
         saved_reflections = [
             self.save_ai_reflection(rf.get("category", "reflection"), rf.get("title", ""), rf.get("content", ""))
             for rf in (res.get("reflections") or [])
         ]
+        if not saved_reflections and len(user_message.strip()) >= 8 and (len(res["reply"]) >= 60 or len(applied) > 0):
+            saved_reflections.append(
+                self.save_ai_reflection("dialogue", user_message.strip()[:28], res["reply"][:600])
+            )
+
+        final_batch_id = batch_id if applied else ""
+        self.db.append_ai_message(conv_id, "user", user_message)
+        self.db.append_ai_message(
+            conv_id,
+            "assistant",
+            res["reply"],
+            batch_id=final_batch_id,
+            changes=applied,
+            reflections=saved_reflections,
+            model=str(res.get("model") or ""),
+            tokens_used=int(res.get("tokens_used") or 0),
+        )
         return {
-            "batch_id": batch_id if applied else "",
+            "conversation_id": conv_id,
+            "conversation_title": conv_title,
+            "batch_id": final_batch_id,
             "reply": res["reply"],
             "applied_changes": applied,
             "saved_reflections": saved_reflections,
@@ -739,6 +977,10 @@ class BiliEchoService:
         base["toview"] = self.db.list_toview(limit=60) if plat in {"all", "bilibili"} else []
         base["fav_folders"] = self.db.list_fav_folders() if plat in {"all", "bilibili"} else []
         base["fav_items"] = self.db.list_fav_items(folder_id=folder_id or None, query=query, limit=200) if plat in {"all", "bilibili"} else []
+        for tv in base["toview"]:
+            tv["topic_label"] = normalize_topic_name(str(tv.get("tname") or ""), "", str(tv.get("title") or ""))
+        for fi in base["fav_items"]:
+            fi["topic_label"] = normalize_topic_name(str(fi.get("tname") or ""), "", str(fi.get("title") or ""))
         return base
 
     def get_annual_view(self, year: int, platform: str = "all") -> dict[str, Any]:
@@ -861,11 +1103,16 @@ class BiliEchoService:
             "notes": self.paths.notes_md_dir,
             "ai_notes": self.paths.ai_notes_dir,
             "exports": self.paths.exports_dir,
+            "extension": self.paths.extension_dir,
         }
         base = mapping.get(target)
         if base is None:
             raise ValueError("不支持打开该路径类型")
-        base.mkdir(parents=True, exist_ok=True)
+        if target == "extension":
+            if not base.exists():
+                raise ValueError("未找到浏览器扩展目录，请确保使用完整发行版或源码仓库")
+        else:
+            base.mkdir(parents=True, exist_ok=True)
         final_path = base
         if filename:
             safe_name = Path(filename).name

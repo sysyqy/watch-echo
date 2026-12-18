@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 import json
 import random
-from typing import Any
+from typing import Any, Callable
 
 import httpx
 
@@ -224,6 +224,7 @@ class BiliHistorySyncer:
         latest_view_at: int = 0,
         full_backfill: bool = False,
         settings: dict[str, Any] | None = None,
+        on_progress: Callable[[dict[str, Any]], None] | None = None,
     ) -> dict[str, Any]:
         cfg = settings or {}
         max_pages = 200 if full_backfill else int(cfg.get("max_pages_per_incremental_sync", 40))
@@ -231,6 +232,14 @@ class BiliHistorySyncer:
         delay_max = float(cfg.get("request_delay_max_sec", 0.95))
         stop_watermark = 0 if full_backfill else max(0, latest_view_at - 300)
 
+        def _emit(stage: str, message: str, pages: int = 0, items_cnt: int = 0) -> None:
+            if on_progress is not None:
+                try:
+                    on_progress({"stage": stage, "message": message, "pages_fetched": pages, "items_fetched": items_cnt})
+                except Exception:
+                    pass
+
+        _emit("auth", "正在检查 B站登录状态...", 0, 0)
         refresh_result = await self.auth.check_and_refresh_cookie()
         if not refresh_result.get("logged_in"):
             raise RuntimeError(str(refresh_result.get("message") or "未登录或登录态已失效"))
@@ -265,6 +274,7 @@ class BiliHistorySyncer:
                 raw_list = data.get("list") or []
                 pages_fetched += 1
                 if not raw_list:
+                    _emit("history", f"历史记录分页完成（共 {pages_fetched} 页，{len(collected)} 条）", pages_fetched, len(collected))
                     break
 
                 reached_watermark = False
@@ -276,6 +286,7 @@ class BiliHistorySyncer:
                     if stop_watermark > 0 and norm["view_at"] < stop_watermark:
                         reached_watermark = True
 
+                _emit("history", f"正在拉取 B站历史第 {pages_fetched} 页（已获取 {len(collected)} 条）...", pages_fetched, len(collected))
                 cursor = data.get("cursor") or {}
                 cursor_max = int(cursor.get("max") or 0)
                 cursor_view_at = int(cursor.get("view_at") or 0)
@@ -287,12 +298,13 @@ class BiliHistorySyncer:
                 if page_idx + 1 < max_pages:
                     await asyncio.sleep(random.uniform(delay_min, max(delay_min, delay_max)))
 
-            # 顺手同步「稍后再看」、个人收藏夹及收藏明细、当前热门榜（失败不阻断历史主流程）
+            _emit("extras", f"正在同步稍后再看与收藏夹（已获取 {len(collected)} 条历史）...", pages_fetched, len(collected))
             toview_items = await self._fetch_toview_safe(client)
             mid = int(((session or {}).get("profile") or {}).get("mid") or 0)
             fav_folders = await self._fetch_fav_folders_safe(client, mid)
             fav_items = await self._fetch_fav_items_safe(client, fav_folders)
             popular_items = await self._fetch_popular_safe(client)
+            _emit("saving", "正在写入本地数据库与按月档案...", pages_fetched, len(collected))
 
         return {
             "items": collected,

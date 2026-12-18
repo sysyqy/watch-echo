@@ -74,6 +74,7 @@ print("ICON_OK")
 
     $StaticSrc = Join-Path $RepoRoot "src\bili_echo\static"
     $DocsSrc = Join-Path $RepoRoot "docs"
+    $ExtSrc = Join-Path $RepoRoot "extension"
     $EntrySrc = Join-Path $RepoRoot "src\bili_echo\cli.py"
 
     uv run --extra dev --extra desktop pyinstaller `
@@ -100,6 +101,10 @@ print("ICON_OK")
         --hidden-import websockets.legacy.client `
         $EntrySrc
     if ($LASTEXITCODE -ne 0) { throw "PyInstaller 打包失败" }
+
+    if (Test-Path $ExtSrc) {
+        Copy-Item -Path $ExtSrc -Destination (Join-Path $DistDir "extension") -Recurse -Force
+    }
 
     Write-Host "[4/5] 压缩干净的 Windows 绿色发布包（不含个人数据）..."
     $ZipPath = Join-Path $RepoRoot "dist\watch-echo-windows-x64.zip"

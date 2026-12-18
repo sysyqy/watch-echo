@@ -1,4 +1,4 @@
-/** 图表组件：ECharts 封装 + 精致固定比例 365 天活跃热力图（月份刻度防重叠、防闪烁）。 */
+/** 图表组件：ECharts 封装与 365 天活跃热力图（自适应尺寸、平滑过渡、随平台主题变色）。 */
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import * as echarts from "echarts";
@@ -42,9 +42,19 @@ interface YearHeatmapProps {
   year: number;
   data: HeatmapItem[];
   dark: boolean;
+  accentHex?: string;
 }
 
-export const YearHeatmap: React.FC<YearHeatmapProps> = ({ year, data, dark }) => {
+function hexToRgbTuple(hex: string): string {
+  const clean = hex.replace("#", "").trim();
+  if (clean.length !== 6) return "0,113,227";
+  const r = parseInt(clean.slice(0, 2), 16);
+  const g = parseInt(clean.slice(2, 4), 16);
+  const b = parseInt(clean.slice(4, 6), 16);
+  return `${r},${g},${b}`;
+}
+
+export const YearHeatmap: React.FC<YearHeatmapProps> = ({ year, data, dark, accentHex }) => {
   const [hovered, setHovered] = useState<HeatmapItem | null>(null);
 
   const { cells, monthLabels } = useMemo(() => {
@@ -90,50 +100,50 @@ export const YearHeatmap: React.FC<YearHeatmapProps> = ({ year, data, dark }) =>
   }, [year, data]);
 
   const maxCount = useMemo(() => Math.max(1, ...cells.map((c) => c.count)), [cells]);
+  const rgb = useMemo(() => hexToRgbTuple(accentHex || (dark ? "#3b82f6" : "#1d4ed8")), [accentHex, dark]);
+  const solidHex = accentHex || (dark ? "#3b82f6" : "#1d4ed8");
 
   const fillFor = (count: number) => {
-    if (count === 0) return dark ? "rgba(255,255,255,0.06)" : "rgba(15,23,42,0.055)";
+    if (count === 0) return dark ? "rgba(255,255,255,0.065)" : "rgba(15,23,42,0.055)";
     const ratio = count / maxCount;
     if (dark) {
-      if (ratio < 0.25) return "rgba(59,130,246,0.32)";
-      if (ratio < 0.55) return "rgba(59,130,246,0.56)";
-      if (ratio < 0.85) return "rgba(59,130,246,0.80)";
-      return "#3b82f6";
+      if (ratio < 0.25) return `rgba(${rgb},0.34)`;
+      if (ratio < 0.55) return `rgba(${rgb},0.58)`;
+      if (ratio < 0.85) return `rgba(${rgb},0.82)`;
+      return solidHex;
     }
-    if (ratio < 0.25) return "rgba(29,78,216,0.24)";
-    if (ratio < 0.55) return "rgba(29,78,216,0.48)";
-    if (ratio < 0.85) return "rgba(29,78,216,0.75)";
-    return "#1d4ed8";
+    if (ratio < 0.25) return `rgba(${rgb},0.24)`;
+    if (ratio < 0.55) return `rgba(${rgb},0.48)`;
+    if (ratio < 0.85) return `rgba(${rgb},0.74)`;
+    return solidHex;
   };
 
-  const topPad = 18;
-  const cellSize = 12;
-  const gap = 3;
+  const topPad = 20;
+  const cellSize = 14.5;
+  const gap = 3.5;
   const totalWeeks = Math.max(53, ...cells.map((c) => c.week + 1));
   const width = totalWeeks * (cellSize + gap);
   const height = topPad + 7 * (cellSize + gap);
 
   return (
-    <div className="heatmap-wrap">
+    <div className="heatmap-wrap heatmap-fade">
       <div className="heatmap-tip num">
         {hovered
           ? `${hovered.date}：观看 ${hovered.count} 条 · 约 ${hovered.minutes} 分钟`
-          : "悬停任意日期方格查看当日观看频次与时长"}
+          : "悬停任意方格查看当日观看频次与时长"}
       </div>
       <svg
-        width={width}
-        height={height}
         viewBox={`0 0 ${width} ${height}`}
         onPointerLeave={() => setHovered(null)}
-        style={{ display: "block", maxWidth: "100%", height: "auto" }}
+        style={{ display: "block", width: "100%", minWidth: 680, height: "auto" }}
       >
         {monthLabels.map((m) => (
           <text
             key={m.label}
             x={m.week * (cellSize + gap)}
-            y={11}
+            y={12}
             fill={dark ? "#8b93a6" : "#6c7382"}
-            fontSize="10.5"
+            fontSize="11"
           >
             {m.label}
           </text>
@@ -145,8 +155,9 @@ export const YearHeatmap: React.FC<YearHeatmapProps> = ({ year, data, dark }) =>
             y={topPad + c.dow * (cellSize + gap)}
             width={cellSize}
             height={cellSize}
-            rx={3}
+            rx={3.5}
             fill={fillFor(c.count)}
+            style={{ transition: "fill 0.24s ease" }}
             onPointerEnter={() => setHovered({ date: c.date, count: c.count, minutes: c.minutes })}
           />
         ))}

@@ -26,14 +26,20 @@ export const StatusDrawer: React.FC<Props> = ({
   const [panel, setPanel] = useState<any | null>(() => getCache<any>(`panel:${platform}`));
   const [loading, setLoading] = useState(false);
   const [syncing, setSyncing] = useState(false);
+  const [syncProgressMsg, setSyncProgressMsg] = useState("");
   const [qr, setQr] = useState<{ qrcode_key: string; qr_data_uri: string } | null>(null);
   const [qrMsg, setQrMsg] = useState("");
   const pollRef = useRef<number | null>(null);
+  const syncPollRef = useRef<number | null>(null);
 
   const stopPolling = () => {
     if (pollRef.current) {
       window.clearInterval(pollRef.current);
       pollRef.current = null;
+    }
+    if (syncPollRef.current) {
+      window.clearInterval(syncPollRef.current);
+      syncPollRef.current = null;
     }
   };
 
@@ -65,6 +71,46 @@ export const StatusDrawer: React.FC<Props> = ({
 
   if (!open) return null;
 
+  const runBiliAsyncSync = async (fullBackfill: boolean) => {
+    setSyncing(true);
+    setSyncProgressMsg(fullBackfill ? "正在启动 B站全量拉取..." : "正在启动 B站增量同步...");
+    try {
+      await api.runSyncAsync(fullBackfill);
+      if (syncPollRef.current) window.clearInterval(syncPollRef.current);
+      syncPollRef.current = window.setInterval(async () => {
+        try {
+          const st = await api.getSyncStatus();
+          setSyncProgressMsg(st.message || `已拉取 ${st.pages_fetched} 页（${st.items_fetched} 条）`);
+          if (!st.running) {
+            if (syncPollRef.current) {
+              window.clearInterval(syncPollRef.current);
+              syncPollRef.current = null;
+            }
+            setSyncing(false);
+            setSyncProgressMsg("");
+            if (st.error) {
+              onNotify(st.error);
+            } else {
+              onNotify(st.message || "同步完成");
+              await onRefreshBootstrap();
+              await loadPanel(true);
+            }
+          }
+        } catch {
+          if (syncPollRef.current) {
+            window.clearInterval(syncPollRef.current);
+            syncPollRef.current = null;
+          }
+          setSyncing(false);
+        }
+      }, 1000);
+    } catch (err: any) {
+      setSyncing(false);
+      setSyncProgressMsg("");
+      onNotify(err.message);
+    }
+  };
+
   const startInlineQr = async () => {
     stopPolling();
     setQrMsg("正在生成 B站登录二维码...");
@@ -77,24 +123,20 @@ export const StatusDrawer: React.FC<Props> = ({
           const p = await api.pollQr(res.qrcode_key);
           setQrMsg(p.message);
           if (p.status === "confirmed") {
-            stopPolling();
+            if (pollRef.current) {
+              window.clearInterval(pollRef.current);
+              pollRef.current = null;
+            }
             setQr(null);
             setQrMsg("");
-            onNotify("登录成功，正在拉取历史记录与收藏夹...");
+            onNotify("登录成功，正在自动同步历史记录与收藏夹...");
             await onRefreshBootstrap();
-            setSyncing(true);
-            try {
-              const sres = await api.runSync(true);
-              onNotify(sres.message);
-            } catch (e: any) {
-              onNotify(e.message);
-            } finally {
-              setSyncing(false);
-            }
-            await onRefreshBootstrap();
-            await loadPanel(true);
+            await runBiliAsyncSync(true);
           } else if (p.status === "expired" || p.status === "error") {
-            stopPolling();
+            if (pollRef.current) {
+              window.clearInterval(pollRef.current);
+              pollRef.current = null;
+            }
           }
         } catch (err: any) {
           stopPolling();
@@ -110,7 +152,7 @@ export const StatusDrawer: React.FC<Props> = ({
     if (platform === "douyin" || platform === "youtube") {
       setSyncing(true);
       try {
-        const res = await api.startPlatformSession(platform);
+        const res = await api.startPlatformSession(platform, platform === "douyin" ? "qr" : "window");
         onNotify(res.message);
         onClose();
         onGoSettings("account");
@@ -126,17 +168,7 @@ export const StatusDrawer: React.FC<Props> = ({
       onNotify("请先扫码登录 B站，或前往账号设置同步抖音/油管");
       return;
     }
-    setSyncing(true);
-    try {
-      const res = await api.runSync(false);
-      onNotify(res.message);
-      await onRefreshBootstrap();
-      await loadPanel(true);
-    } catch (err: any) {
-      onNotify(err.message);
-    } finally {
-      setSyncing(false);
-    }
+    await runBiliAsyncSync(false);
   };
 
   const auth = panel?.auth;
@@ -215,9 +247,7 @@ export const StatusDrawer: React.FC<Props> = ({
               </button>
             ) : (
               <>
-                <span className={`pill ${auth.has_refresh_token ? "pill-ok" : "pill-warn"}`}>
-                  {auth.has_refresh_token ? "自动续期正常" : "需重扫启用续期"}
-                </span>
+                {!auth.has_refresh_token && <span className="pill pill-warn">建议重扫启用续期</span>}
                 {auth.profile?.vip_label && <span className="pill pill-accent">{auth.profile.vip_label}</span>}
               </>
             )}
@@ -363,6 +393,11 @@ export const StatusDrawer: React.FC<Props> = ({
 
         {/* 底部操作区 */}
         <div style={{ display: "grid", gap: 8, marginTop: "auto" }}>
+          {syncProgressMsg && (
+            <div style={{ fontSize: 12, color: "var(--accent)", textAlign: "center" }}>
+              {syncProgressMsg}
+            </div>
+          )}
           <div style={{ display: "flex", gap: 8 }}>
             <button
               type="button"

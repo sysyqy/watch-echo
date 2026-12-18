@@ -106,7 +106,7 @@ export interface BootstrapPayload {
   settings: Record<string, any>;
   overview: OverviewCounts;
   last_sync?: { started_at: string; finished_at: string; status: string; message: string } | null;
-  paths?: { data_dir: string; backups_dir: string; notes_md_dir: string };
+  paths?: { data_dir: string; backups_dir: string; notes_md_dir: string; extension_dir?: string };
   token_usage_today: number;
   token_usage_total: number;
 }
@@ -119,13 +119,14 @@ export interface HistoryItem {
   author_name: string;
   tag_name: string;
   tname: string;
+  topic_label?: string;
   cover: string;
   url: string;
   duration: number;
   progress: number;
   view_at: number;
   view_date: string;
-  watch_status: "completed" | "in_progress" | "suspected_reset" | "skimmed" | string;
+  watch_status: "completed" | "viewed" | "in_progress" | "suspected_reset" | "skimmed" | string;
   category_type: "learning" | "entertainment" | "general" | string;
   estimated_watch_seconds: number;
   watch_count: number;
@@ -158,6 +159,7 @@ export interface KnowledgeItem {
   author_name: string;
   tname: string;
   tag_name: string;
+  topic_label?: string;
   cover: string;
   url: string;
   duration: number;
@@ -177,6 +179,65 @@ export interface CalendarDay {
   count: number;
   minutes: number;
   learning_minutes: number;
+}
+
+export interface SyncStatusPayload {
+  running: boolean;
+  full_backfill: boolean;
+  stage: string;
+  pages_fetched: number;
+  items_fetched: number;
+  new_count: number;
+  message: string;
+  started_at: string;
+  finished_at: string;
+  error: string;
+  result?: any;
+}
+
+export interface PlatformSessionState {
+  platform: string;
+  state: string;
+  mode?: string;
+  captured_count: number;
+  new_count: number;
+  qr_data_uri?: string;
+  window_visible?: boolean;
+  needs_verify?: boolean;
+  message: string;
+  browser_found: boolean;
+  has_profile: boolean;
+}
+
+export interface AiConversationSummary {
+  id: string;
+  title: string;
+  platform: string;
+  message_count?: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface AiMessageRecord {
+  id: string;
+  conversation_id: string;
+  role: "user" | "assistant";
+  content: string;
+  batch_id?: string;
+  changes?: Array<{
+    item_key: string;
+    title: string;
+    status: string;
+    category_type?: string;
+    watch_status?: string;
+    user_note: string;
+    reason: string;
+  }>;
+  reflections?: Array<{ category: string; title: string; content: string }>;
+  undone?: boolean;
+  model?: string;
+  tokens_used?: number;
+  created_at: string;
 }
 
 async function request<T>(path: string, init?: RequestInit & { timeoutMs?: number }): Promise<T> {
@@ -244,8 +305,14 @@ export const api = {
   runSync: (fullBackfill = false) =>
     request<{ status: string; message: string; fetched: number; new: number }>("/api/sync/run", {
       method: "POST",
-      body: JSON.stringify({ full_backfill: fullBackfill }),
+      body: JSON.stringify({ full_backfill: fullBackfill, async_mode: false }),
     }),
+  runSyncAsync: (fullBackfill = true) =>
+    request<SyncStatusPayload>("/api/sync/run", {
+      method: "POST",
+      body: JSON.stringify({ full_backfill: fullBackfill, async_mode: true }),
+    }),
+  getSyncStatus: () => request<SyncStatusPayload>("/api/sync/status"),
   syncBrowser: (platform: "douyin" | "youtube", days = 180) =>
     request<{ status: string; platform: string; message: string; fetched: number; new: number; browsers_scanned?: string[] }>(
       "/api/sync/browser",
@@ -280,15 +347,32 @@ export const api = {
       method: "POST",
       body: JSON.stringify(override || {}),
     }),
-  chatReview: (message: string, history: Array<{ role: string; content: string }>, platform: PlatformKey = "all") =>
+  chatReview: (
+    message: string,
+    history: Array<{ role: string; content: string }>,
+    platform: PlatformKey = "all",
+    conversationId = ""
+  ) =>
     request<{
+      conversation_id: string;
+      conversation_title: string;
       batch_id: string;
       reply: string;
       applied_changes: Array<{ item_key: string; title: string; status: string; category_type?: string; watch_status?: string; user_note: string; reason: string }>;
       saved_reflections?: Array<{ category: string; title: string; content: string }>;
       tokens_used: number;
       model: string;
-    }>("/api/ai/chat-review", { method: "POST", body: JSON.stringify({ message, history, platform }) }),
+    }>("/api/ai/chat-review", {
+      method: "POST",
+      body: JSON.stringify({ message, history, platform, conversation_id: conversationId }),
+    }),
+  listAiConversations: () => request<{ items: AiConversationSummary[] }>("/api/ai/conversations"),
+  getAiConversation: (convId: string) =>
+    request<AiConversationSummary & { messages: AiMessageRecord[] }>(`/api/ai/conversations/${encodeURIComponent(convId)}`),
+  deleteAiConversation: (convId: string) =>
+    request<{ status: string; id: string }>(`/api/ai/conversations/${encodeURIComponent(convId)}`, {
+      method: "DELETE",
+    }),
   undoChatReview: (batchId: string) =>
     request<{ batch_id: string; restored: number; message: string }>(`/api/ai/chat-review/undo/${encodeURIComponent(batchId)}`, {
       method: "POST",
@@ -333,9 +417,9 @@ export const api = {
       `/api/knowledge?${sp.toString()}`
     );
   },
-  updateKnowledge: (itemKey: string, payload: { status?: string; user_note?: string }) =>
+  updateKnowledge: (itemKey: string, payload: { status?: string; user_note?: string }, platform: PlatformKey = "all") =>
     request<{ item: any; counts: OverviewCounts["knowledge_counts"] }>(
-      `/api/knowledge/${encodeURIComponent(itemKey)}`,
+      `/api/knowledge/${encodeURIComponent(itemKey)}?platform=${platform}`,
       { method: "PATCH", body: JSON.stringify(payload) }
     ),
 
@@ -364,20 +448,17 @@ export const api = {
     }),
   destroyAllData: () => request<{ status: string; message: string }>("/api/data/destroy", { method: "POST" }),
 
-  startPlatformSession: (platform: "douyin" | "youtube") =>
-    request<{ platform: string; state: string; captured_count: number; new_count: number; message: string; browser_found: boolean; has_profile: boolean }>(
-      `/api/platforms/${platform}/session/start`,
-      { method: "POST" }
-    ),
+  startPlatformSession: (platform: "douyin" | "youtube", mode: "auto" | "qr" | "window" = "auto") =>
+    request<PlatformSessionState>(`/api/platforms/${platform}/session/start`, {
+      method: "POST",
+      body: JSON.stringify({ mode }),
+    }),
+  revealPlatformSession: (platform: "douyin" | "youtube") =>
+    request<PlatformSessionState>(`/api/platforms/${platform}/session/reveal`, { method: "POST" }),
   getPlatformSessionStatus: (platform: "douyin" | "youtube") =>
-    request<{ platform: string; state: string; captured_count: number; new_count: number; message: string; browser_found: boolean; has_profile: boolean }>(
-      `/api/platforms/${platform}/session/status`
-    ),
+    request<PlatformSessionState>(`/api/platforms/${platform}/session/status`),
   stopPlatformSession: (platform: "douyin" | "youtube") =>
-    request<{ platform: string; state: string; captured_count: number; new_count: number; message: string }>(
-      `/api/platforms/${platform}/session/stop`,
-      { method: "POST" }
-    ),
+    request<PlatformSessionState>(`/api/platforms/${platform}/session/stop`, { method: "POST" }),
   purgeDirtyDouyin: () =>
     request<{ status: string; removed: number; message: string }>("/api/platforms/douyin/purge-dirty", { method: "POST" }),
   getAiReflections: () =>
@@ -385,9 +466,17 @@ export const api = {
       "/api/ai/reflections"
     ),
   getNetworkInfo: () =>
-    request<{ lan_enabled: boolean; listening_all: boolean; lan_ip: string; port: number; local_url: string; lan_url: string; qr_data_uri: string }>(
-      "/api/system/network-info"
-    ),
+    request<{
+      lan_enabled: boolean;
+      listening_all: boolean;
+      lan_ip: string;
+      port: number;
+      local_url: string;
+      lan_url: string;
+      qr_data_uri: string;
+      firewall_command?: string;
+      http_note?: string;
+    }>("/api/system/network-info"),
 };
 
 export function coverSrc(cover?: string | null, itemKey?: string): string {
@@ -446,6 +535,7 @@ export function deviceLabel(dev?: string): string {
 }
 
 export function statusLabel(status: string, duration: number, progress: number): { text: string; tone: string } {
+  if (status === "viewed" || progress === -2) return { text: "已浏览", tone: "" };
   if (status === "completed" || progress === -1) return { text: "已看完", tone: "pill-ok" };
   if (status === "suspected_reset") return { text: "进度 0 · 待核对", tone: "pill-warn" };
   if (status === "in_progress") {
@@ -456,9 +546,47 @@ export function statusLabel(status: string, duration: number, progress: number):
 }
 
 export function progressPercent(status: string, duration: number, progress: number): number {
+  if (status === "viewed" || progress === -2) return 0;
   if (status === "completed" || progress === -1) return 100;
   if (duration <= 0 || progress <= 0) return 0;
   return Math.min(100, Math.max(2, Math.round((progress / duration) * 100)));
+}
+
+export async function copyTextSafe(text: string): Promise<boolean> {
+  try {
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+      await navigator.clipboard.writeText(text);
+      return true;
+    }
+  } catch {
+    // 局域网 HTTP 环境降级到 textarea 复制
+  }
+  try {
+    const ta = document.createElement("textarea");
+    ta.value = text;
+    ta.style.position = "fixed";
+    ta.style.opacity = "0";
+    document.body.appendChild(ta);
+    ta.select();
+    const ok = document.execCommand("copy");
+    document.body.removeChild(ta);
+    return ok;
+  } catch {
+    return false;
+  }
+}
+
+export function platformAccent(platform: PlatformKey, dark: boolean): string {
+  switch (platform) {
+    case "bilibili":
+      return dark ? "#38bdf8" : "#0ea5e9";
+    case "douyin":
+      return dark ? "#2dd4bf" : "#0d9488";
+    case "youtube":
+      return dark ? "#fb7185" : "#e11d48";
+    default:
+      return dark ? "#2997ff" : "#0071e3";
+  }
 }
 
 export function sourceLevelLabel(level?: string | null): string {

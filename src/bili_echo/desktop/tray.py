@@ -4,8 +4,10 @@ from __future__ import annotations
 
 import ctypes
 import os
+import subprocess
 import sys
 import threading
+import time
 import webbrowser
 from pathlib import Path
 from typing import Callable
@@ -78,15 +80,66 @@ def create_app_icon_image(size: int = 256) -> Image.Image:
     return img
 
 
+def _bring_explorer_to_front(folder_name: str) -> None:
+    """短暂等待资源管理器打开匹配文件夹窗口后前置显示。"""
+    if sys.platform != "win32" or not folder_name:
+        return
+    try:
+        user32 = ctypes.windll.user32
+        WNDENUMPROC = ctypes.WINFUNCTYPE(ctypes.c_bool, ctypes.c_void_p, ctypes.c_void_p)
+        target_hwnd: list[int] = []
+
+        def _enum_cb(hwnd: int, _lparam: int) -> bool:
+            if not user32.IsWindowVisible(hwnd):
+                return True
+            cls_buf = ctypes.create_unicode_buffer(64)
+            user32.GetClassNameW(hwnd, cls_buf, 64)
+            if cls_buf.value != "CabinetWClass":
+                return True
+            len_txt = user32.GetWindowTextLengthW(hwnd)
+            if len_txt <= 0:
+                return True
+            txt_buf = ctypes.create_unicode_buffer(len_txt + 1)
+            user32.GetWindowTextW(hwnd, txt_buf, len_txt + 1)
+            if folder_name.lower() in txt_buf.value.lower():
+                target_hwnd.append(hwnd)
+                return False
+            return True
+
+        cb = WNDENUMPROC(_enum_cb)
+        for _ in range(6):
+            time.sleep(0.22)
+            target_hwnd.clear()
+            user32.EnumWindows(cb, 0)
+            if target_hwnd:
+                hwnd = target_hwnd[0]
+                user32.ShowWindow(hwnd, 9)
+                user32.SetForegroundWindow(hwnd)
+                return
+    except Exception:
+        pass
+
+
 def open_local_path(target: Path) -> bool:
-    """在系统文件管理器中打开本地文件或文件夹。"""
+    """在系统文件管理器中打开本地文件或文件夹，并在 Windows 上置顶窗口。"""
     resolved = Path(target).resolve()
     if not resolved.exists():
         resolved.parent.mkdir(parents=True, exist_ok=True)
         resolved = resolved.parent
     try:
         if sys.platform == "win32":
-            os.startfile(str(resolved))  # type: ignore[attr-defined]
+            try:
+                ctypes.windll.user32.AllowSetForegroundWindow(-1)
+            except Exception:
+                pass
+            flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+            if resolved.is_file():
+                subprocess.Popen(["explorer.exe", f"/select,{resolved}"], creationflags=flags)
+                folder_hint = resolved.parent.name
+            else:
+                subprocess.Popen(["explorer.exe", str(resolved)], creationflags=flags)
+                folder_hint = resolved.name
+            threading.Thread(target=_bring_explorer_to_front, args=(folder_hint,), daemon=True).start()
             return True
         webbrowser.open(resolved.as_uri())
         return True

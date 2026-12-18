@@ -75,6 +75,10 @@ def classify_watch_status(
     if prog == -1:
         return "completed", dur if dur > 0 else 180
 
+    if prog == -2:
+        # 无进度数据源按已浏览记账，不虚构 100% 完播进度
+        return "viewed", min(dur, max(20, int(dur * 0.4))) if dur > 0 else 45
+
     if dur > 0:
         clamped = min(max(0, prog), dur)
         ratio = clamped / dur
@@ -132,6 +136,8 @@ def should_enter_knowledge_inbox(item: dict[str, Any]) -> tuple[bool, str]:
     status = str(item.get("watch_status") or "skimmed")
     has_signal = bool(item.get("is_fav") or item.get("is_coin"))
 
+    if status == "viewed":
+        return (True, "needs_confirm") if has_signal else (False, "low")
     if category == "learning":
         if status == "completed" or has_signal:
             return True, "high"

@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import { api, coverSrc, formatDateTimeFull, formatDuration, PlatformKey } from "../api";
+import { GlassTabs } from "../components/GlassTabs";
 import { IconExternal, IconSearch } from "../components/Icons";
 import { VideoCard } from "../components/VideoCard";
 import { getCache, invalidateCache, setCache } from "../store/cache";
@@ -58,7 +59,7 @@ export const AntiDustView: React.FC<Props> = ({ platform, onNotify, onRefreshBoo
 
   const handleAction = async (itemKey: string, status: "mastered" | "review" | "dismissed") => {
     try {
-      await api.updateKnowledge(itemKey, { status });
+      await api.updateKnowledge(itemKey, { status }, platform);
       invalidateCache("dust:");
       invalidateCache("kb:");
       invalidateCache("daily:");
@@ -93,51 +94,28 @@ export const AntiDustView: React.FC<Props> = ({ platform, onNotify, onRefreshBoo
   };
 
   const rawList = tab === "half_watched" || tab === "suspected_reset" || tab === "dusty_favorites" ? data[tab] || [] : [];
-  const zones = Array.from(new Set(rawList.map((x: any) => x.tname).filter(Boolean))) as string[];
-  const list = zoneFilter ? rawList.filter((x: any) => x.tname === zoneFilter) : rawList;
+  const zones = Array.from(new Set(rawList.map((x: any) => x.topic_label || x.tname).filter(Boolean))) as string[];
+  const list = zoneFilter ? rawList.filter((x: any) => (x.topic_label || x.tname) === zoneFilter) : rawList;
 
   return (
     <div className="view-stage">
       <div className="section-header">
         <h1 className="section-title">待看与收藏</h1>
-        <div className="sub-tabs" role="tablist">
-          <button
-            type="button"
-            className={`sub-tab ${tab === "half_watched" ? "active" : ""}`}
-            onClick={() => {
-              setTab("half_watched");
-              setZoneFilter("");
-            }}
-          >
-            没看完的长视频 ({data.half_watched.length})
-          </button>
-          <button
-            type="button"
-            className={`sub-tab ${tab === "suspected_reset" ? "active" : ""}`}
-            onClick={() => {
-              setTab("suspected_reset");
-              setZoneFilter("");
-            }}
-          >
-            进度 0 待核对 ({data.suspected_reset.length})
-          </button>
-          <button type="button" className={`sub-tab ${tab === "toview" ? "active" : ""}`} onClick={() => setTab("toview")}>
-            稍后再看 ({data.toview.length})
-          </button>
-          <button type="button" className={`sub-tab ${tab === "favorites" ? "active" : ""}`} onClick={() => setTab("favorites")}>
-            个人收藏夹 ({data.fav_folders.length})
-          </button>
-          <button
-            type="button"
-            className={`sub-tab ${tab === "dusty_favorites" ? "active" : ""}`}
-            onClick={() => {
-              setTab("dusty_favorites");
-              setZoneFilter("");
-            }}
-          >
-            收藏吃灰 ({data.dusty_favorites.length})
-          </button>
-        </div>
+        <GlassTabs
+          value={tab}
+          onChange={(k) => {
+            setTab(k as DustTab);
+            setZoneFilter("");
+          }}
+          ariaLabel="待看与收藏分类"
+          items={[
+            { key: "half_watched", label: `没看完的长视频 (${data.half_watched.length})` },
+            { key: "suspected_reset", label: `进度 0 待核对 (${data.suspected_reset.length})` },
+            { key: "toview", label: `稍后再看 (${data.toview.length})` },
+            { key: "favorites", label: `个人收藏夹 (${data.fav_folders.length})` },
+            { key: "dusty_favorites", label: `收藏吃灰 (${data.dusty_favorites.length})` },
+          ]}
+        />
       </div>
 
       {/* 按个人收藏夹浏览与筛选 */}
@@ -167,7 +145,7 @@ export const AntiDustView: React.FC<Props> = ({ platform, onNotify, onRefreshBoo
             <div style={{ display: "flex", gap: 8 }}>
               <input
                 className="input"
-                placeholder="在收藏夹中按关键词筛选（如 数学 / 技巧 / Python / UP主）..."
+                placeholder="在收藏夹中搜索标题、主题或创作者"
                 value={favQuery}
                 onChange={(e) => setFavQuery(e.target.value)}
                 onKeyDown={(e) => e.key === "Enter" && load(selectedFolder, favQuery)}
@@ -261,7 +239,7 @@ export const AntiDustView: React.FC<Props> = ({ platform, onNotify, onRefreshBoo
                       </a>
                       <div className="bili-meta">
                         <span style={{ color: "var(--text)", fontWeight: 600 }}>{tv.author_name || "未知 UP"}</span>
-                        <span>{tv.tname || "未分类"}</span>
+                        <span>{tv.topic_label || tv.tname || "综合内容"}</span>
                         {tv.add_at > 0 && <span className="mono">加入于 {formatDateTimeFull(tv.add_at)}</span>}
                       </div>
                     </div>

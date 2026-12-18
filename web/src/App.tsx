@@ -1,13 +1,16 @@
-/** 应用顶层壳：Apple Liquid Glass Q 弹滑块导航、无缝昼夜切换动效、多平台分桶与悬浮状态板。 */
+/** 应用顶层壳：统一 GlassTabs 液态玻璃滑块导航、同步昼夜切肤、独立 AI 对话页与多平台切换。 */
 
-import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { api, BootstrapPayload, coverSrc, PlatformKey, PLATFORM_META } from "./api";
 import { AiChatDrawer } from "./components/AiChatDrawer";
 import { ConsentGate } from "./components/ConsentGate";
+import { GlassTabs } from "./components/GlassTabs";
 import {
   IconBook,
   IconCalendar,
   IconChart,
+  IconChat,
   IconClock,
   IconEcho,
   IconSliders,
@@ -15,30 +18,24 @@ import {
 import { StatusDrawer } from "./components/StatusDrawer";
 import { ThemeToggle } from "./components/ThemeToggle";
 import { getCache, invalidateCache, setCache } from "./store/cache";
+import { AiChatView } from "./views/AiChatView";
 import { AnnualView } from "./views/AnnualView";
 import { AntiDustView } from "./views/AntiDustView";
 import { DailyView } from "./views/DailyView";
 import { KnowledgeView } from "./views/KnowledgeView";
 import { SettingsSubTab, SettingsView } from "./views/SettingsView";
 
-type TabKey = "daily" | "antidust" | "knowledge" | "annual" | "settings";
+type TabKey = "daily" | "antidust" | "knowledge" | "annual" | "chat" | "settings";
 
 const MAIN_NAV: Array<{ key: Exclude<TabKey, "settings">; label: string; icon: React.ReactNode }> = [
   { key: "daily", label: "今日", icon: <IconCalendar size={15} /> },
   { key: "antidust", label: "待看", icon: <IconClock size={15} /> },
   { key: "knowledge", label: "笔记", icon: <IconBook size={15} /> },
   { key: "annual", label: "年度报告", icon: <IconChart size={15} /> },
+  { key: "chat", label: "AI 对话", icon: <IconChat size={15} /> },
 ];
 
 const PLATFORMS: PlatformKey[] = ["all", "bilibili", "douyin", "youtube"];
-
-interface ThumbState {
-  left: number;
-  width: number;
-  stretchX: number;
-  squashY: number;
-  gliding: boolean;
-}
 
 export const App: React.FC = () => {
   const [platform, setPlatform] = useState<PlatformKey>(() => {
@@ -46,10 +43,12 @@ export const App: React.FC = () => {
     return saved && PLATFORMS.includes(saved) ? saved : "all";
   });
   const [bootstrap, setBootstrap] = useState<BootstrapPayload | null>(() => getCache<BootstrapPayload>(`boot:${platform}`));
+  const [bootError, setBootError] = useState<string>("");
   const [activeTab, setActiveTab] = useState<TabKey>("daily");
   const [settingsSubTab, setSettingsSubTab] = useState<SettingsSubTab>("account");
   const [statusOpen, setStatusOpen] = useState(false);
   const [aiChatOpen, setAiChatOpen] = useState(false);
+  const [activeConversationId, setActiveConversationId] = useState("");
   const [refreshNonce, setRefreshNonce] = useState(0);
   const [dark, setDark] = useState<boolean>(() => {
     const saved = localStorage.getItem("bili-echo-theme");
@@ -58,17 +57,7 @@ export const App: React.FC = () => {
   });
   const [visualDark, setVisualDark] = useState<boolean>(dark);
   const [toast, setToast] = useState<string>("");
-
-  const tabRefs = useRef<Record<string, HTMLButtonElement | null>>({});
-  const platRefs = useRef<Record<string, HTMLButtonElement | null>>({});
-  const lastNavX = useRef<number>(0);
-  const lastPlatX = useRef<number>(0);
-  const navTimer = useRef<number | null>(null);
-  const platTimer = useRef<number | null>(null);
   const themeTimer = useRef<number | null>(null);
-
-  const [navThumb, setNavThumb] = useState<ThumbState>({ left: 4, width: 0, stretchX: 1, squashY: 1, gliding: false });
-  const [platThumb, setPlatThumb] = useState<ThumbState>({ left: 4, width: 0, stretchX: 1, squashY: 1, gliding: false });
 
   const notify = useCallback((msg: string) => setToast(msg), []);
 
@@ -89,6 +78,12 @@ export const App: React.FC = () => {
     document.title = PLATFORM_META[platform].brand;
   }, [platform]);
 
+  useEffect(() => {
+    return () => {
+      if (themeTimer.current) window.clearTimeout(themeTimer.current);
+    };
+  }, []);
+
   const handleThemeToggle = (e: React.MouseEvent<HTMLButtonElement>) => {
     const rect = e.currentTarget.getBoundingClientRect();
     const x = rect.left + rect.width / 2;
@@ -102,13 +97,14 @@ export const App: React.FC = () => {
     setVisualDark(nextDark);
     if (themeTimer.current) window.clearTimeout(themeTimer.current);
 
-    // 先让液态玻璃开关滑块丝滑启动位移，再触发全屏 View Transition 圆形扩散
     themeTimer.current = window.setTimeout(() => {
       const docAny = document as any;
       if (typeof docAny.startViewTransition === "function") {
         document.documentElement.classList.add("theme-switching");
         const vt = docAny.startViewTransition(() => {
-          setDark(nextDark);
+          document.documentElement.setAttribute("data-theme", nextDark ? "dark" : "light");
+          localStorage.setItem("bili-echo-theme", nextDark ? "dark" : "light");
+          flushSync(() => setDark(nextDark));
         });
         vt.finished.finally(() => {
           document.documentElement.classList.remove("theme-switching");
@@ -116,82 +112,24 @@ export const App: React.FC = () => {
       } else {
         setDark(nextDark);
       }
-    }, 110);
+    }, 60);
   };
 
   const loadBootstrap = useCallback(async () => {
     const cached = getCache<BootstrapPayload>(`boot:${platform}`);
     if (cached) setBootstrap(cached);
+    setBootError("");
     const data = await api.bootstrap(platform);
     setCache(`boot:${platform}`, data);
     setBootstrap(data);
   }, [platform]);
 
   useEffect(() => {
-    loadBootstrap().catch((err) => notify(err.message));
+    loadBootstrap().catch((err) => {
+      setBootError(err?.message || "无法连接到本地回响服务");
+      notify(err.message);
+    });
   }, [loadBootstrap, notify]);
-
-  const animatePill = useCallback(
-    (
-      btn: HTMLButtonElement | null | undefined,
-      lastRef: React.MutableRefObject<number>,
-      timerRef: React.MutableRefObject<number | null>,
-      setter: React.Dispatch<React.SetStateAction<ThumbState>>,
-      animate: boolean
-    ) => {
-      if (!btn) {
-        setter((prev) => ({ ...prev, width: 0, gliding: false }));
-        return;
-      }
-      const x = btn.offsetLeft;
-      const w = btn.offsetWidth;
-      if (w <= 0) return;
-
-      if (!animate) {
-        lastRef.current = x;
-        setter({ left: x, width: w, stretchX: 1, squashY: 1, gliding: false });
-        return;
-      }
-
-      const travel = Math.abs(x - lastRef.current);
-      lastRef.current = x;
-      const stretchX = travel > 2 ? 1 + Math.min(0.2, travel / 640) : 1;
-      const squashY = Math.max(0.87, 1 - (stretchX - 1) * 0.6);
-
-      setter({ left: x, width: w, stretchX, squashY, gliding: false });
-      window.requestAnimationFrame(() => {
-        setter((prev) => ({ ...prev, gliding: true }));
-      });
-      if (timerRef.current) window.clearTimeout(timerRef.current);
-      timerRef.current = window.setTimeout(() => {
-        setter((prev) => ({ ...prev, stretchX: 1, squashY: 1, gliding: false }));
-      }, 360);
-    },
-    []
-  );
-
-  useLayoutEffect(() => {
-    if (activeTab === "settings") {
-      setNavThumb((prev) => ({ ...prev, width: 0, gliding: false }));
-    } else {
-      animatePill(tabRefs.current[activeTab], lastNavX, navTimer, setNavThumb, true);
-    }
-  }, [activeTab, animatePill, bootstrap?.consent.accepted]);
-
-  useLayoutEffect(() => {
-    animatePill(platRefs.current[platform], lastPlatX, platTimer, setPlatThumb, true);
-  }, [platform, animatePill, bootstrap?.consent.accepted]);
-
-  useEffect(() => {
-    const onResize = () => {
-      if (activeTab !== "settings") {
-        animatePill(tabRefs.current[activeTab], lastNavX, navTimer, setNavThumb, false);
-      }
-      animatePill(platRefs.current[platform], lastPlatX, platTimer, setPlatThumb, false);
-    };
-    window.addEventListener("resize", onResize);
-    return () => window.removeEventListener("resize", onResize);
-  }, [activeTab, platform, animatePill]);
 
   const goSettings = useCallback((sub: SettingsSubTab = "account") => {
     setSettingsSubTab(sub);
@@ -199,6 +137,30 @@ export const App: React.FC = () => {
   }, []);
 
   if (!bootstrap) {
+    if (bootError) {
+      return (
+        <div className="app-layer consent-shell">
+          <div className="consent-box" style={{ maxWidth: 500 }}>
+            <h2 style={{ fontSize: 19, fontWeight: 600 }}>无法连接回响本地服务</h2>
+            <p style={{ fontSize: 13.5, color: "var(--muted)", lineHeight: 1.6 }}>{bootError}</p>
+            <div className="card-subtle" style={{ fontSize: 12.5, color: "var(--text-secondary)", lineHeight: 1.6 }}>
+              如果你正在用手机扫码打开：请在电脑端「设置 -&gt; 数据与手机端」勾选允许局域网访问、重启回响程序，并确保 Windows 防火墙已放行 18765 端口，手机与电脑连接同一 Wi-Fi。
+            </div>
+            <div style={{ display: "flex", justifyContent: "flex-end" }}>
+              <button
+                type="button"
+                className="btn btn-primary"
+                onClick={() => {
+                  loadBootstrap().catch((err) => setBootError(err?.message || "连接仍未成功"));
+                }}
+              >
+                重试连接
+              </button>
+            </div>
+          </div>
+        </div>
+      );
+    }
     return <div className="app-layer consent-shell">正在连接本地回响服务...</div>;
   }
 
@@ -227,65 +189,48 @@ export const App: React.FC = () => {
       <div className="header-shell">
         <header className="floating-bar">
           <div className="brand-cluster">
-            <button type="button" className="brand" onClick={() => setActiveTab("daily")}>
+            <a
+              href="https://github.com/sysyqy/watch-echo"
+              target="_blank"
+              rel="noreferrer"
+              className="brand"
+              title="打开 GitHub 项目主页"
+            >
               <span className="brand-mark">
                 <IconEcho size={18} />
               </span>
               <span>{PLATFORM_META[platform].brand}</span>
-            </button>
+            </a>
 
-            <div className="platform-switcher" role="tablist" aria-label="平台切换">
-              {platThumb.width > 0 && (
-                <div
-                  className={`liquid-pill platform-thumb ${platThumb.gliding ? "gliding" : ""}`}
-                  style={{
-                    transform: `translateX(${platThumb.left}px) scaleX(${platThumb.stretchX.toFixed(3)}) scaleY(${platThumb.squashY.toFixed(3)})`,
-                    width: `${platThumb.width}px`,
-                  }}
-                />
-              )}
-              {PLATFORMS.map((pk) => (
-                <button
-                  key={pk}
-                  ref={(el) => {
-                    platRefs.current[pk] = el;
-                  }}
-                  type="button"
-                  className={`platform-btn ${platform === pk ? "active" : ""}`}
-                  onClick={() => setPlatform(pk)}
-                >
-                  {PLATFORM_META[pk].short}
-                </button>
-              ))}
-            </div>
+            <GlassTabs
+              size="md"
+              value={platform}
+              onChange={(pk) => setPlatform(pk as PlatformKey)}
+              ariaLabel="平台切换"
+              items={PLATFORMS.map((pk) => ({
+                key: pk,
+                label: PLATFORM_META[pk].short,
+              }))}
+            />
           </div>
 
           <div className="nav-center">
-            <nav className="nav-track" aria-label="主导航">
-              {navThumb.width > 0 && (
-                <div
-                  className={`liquid-pill nav-slider ${navThumb.gliding ? "gliding" : ""}`}
-                  style={{
-                    transform: `translateX(${navThumb.left}px) scaleX(${navThumb.stretchX.toFixed(3)}) scaleY(${navThumb.squashY.toFixed(3)})`,
-                    width: `${navThumb.width}px`,
-                  }}
-                />
-              )}
-              {MAIN_NAV.map((item) => (
-                <button
-                  key={item.key}
-                  ref={(el) => {
-                    tabRefs.current[item.key] = el;
-                  }}
-                  type="button"
-                  className={`nav-tab ${activeTab === item.key ? "active" : ""}`}
-                  onClick={() => setActiveTab(item.key)}
-                >
-                  {item.icon}
-                  <span>{item.label}</span>
-                </button>
-              ))}
-            </nav>
+            <GlassTabs
+              size="md"
+              value={activeTab === "settings" ? "daily" : activeTab}
+              hideThumb={activeTab === "settings"}
+              onChange={(k) => setActiveTab(k as TabKey)}
+              ariaLabel="主导航"
+              items={MAIN_NAV.map((item) => ({
+                key: item.key,
+                label: (
+                  <>
+                    {item.icon}
+                    <span>{item.label}</span>
+                  </>
+                ),
+              }))}
+            />
           </div>
 
           <div className="topbar-right">
@@ -321,7 +266,7 @@ export const App: React.FC = () => {
         </header>
       </div>
 
-      <main className="page">
+      <main key={platform} className="page platform-stage">
         {activeTab === "daily" && (
           <DailyView
             key={`daily-${refreshNonce}`}
@@ -361,6 +306,23 @@ export const App: React.FC = () => {
             onNotify={notify}
           />
         )}
+        {activeTab === "chat" && (
+          <AiChatView
+            platform={platform}
+            aiReady={aiReady}
+            provider={bootstrap.ai.provider || "deepseek"}
+            userName={uname}
+            activeConversationId={activeConversationId}
+            onSelectConversation={setActiveConversationId}
+            onNotify={notify}
+            onDataChanged={async () => {
+              invalidateCache();
+              await loadBootstrap();
+              setRefreshNonce((n) => n + 1);
+            }}
+            onGoAiSettings={() => goSettings("ai")}
+          />
+        )}
         {activeTab === "settings" && (
           <SettingsView
             bootstrap={bootstrap}
@@ -392,6 +354,10 @@ export const App: React.FC = () => {
         open={aiChatOpen}
         platform={platform}
         aiReady={aiReady}
+        provider={bootstrap.ai.provider || "deepseek"}
+        activeConversationId={activeConversationId}
+        onConversationChange={setActiveConversationId}
+        onExpandFullView={() => setActiveTab("chat")}
         onClose={() => setAiChatOpen(false)}
         onNotify={notify}
         onDataChanged={async () => {

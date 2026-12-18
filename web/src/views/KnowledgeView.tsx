@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import { api, coverSrc, formatDateTimeFull, KnowledgeItem, platformLabel, PlatformKey, sourceLevelLabel } from "../api";
+import { GlassTabs } from "../components/GlassTabs";
 import { IconChat, IconCheck, IconDownload, IconExternal, IconSearch, IconSpark } from "../components/Icons";
 import { getCache, invalidateCache, setCache } from "../store/cache";
 
@@ -20,11 +21,11 @@ const STATUS_LABELS: Record<string, { label: string; tone: string }> = {
 };
 
 export const KnowledgeView: React.FC<Props> = ({ platform, onNotify, onRefreshBootstrap, onOpenAiChat }) => {
-  const [filter, setFilter] = useState<string>("all");
+  const [filter, setFilter] = useState<string>("active");
   const [zone, setZone] = useState<string>("");
   const [q, setQ] = useState<string>("");
   const [viewMode, setViewMode] = useState<"videos" | "reflections">("videos");
-  const initialHit = getCache<any>(`kb:${platform}:all::`);
+  const initialHit = getCache<any>(`kb:${platform}:active::`);
   const [items, setItems] = useState<KnowledgeItem[]>(() => initialHit?.items || []);
   const [zones, setZones] = useState<string[]>(() => initialHit?.zones || []);
   const [counts, setCounts] = useState(() => initialHit?.counts || { inbox: 0, mastered: 0, review: 0, dismissed: 0 });
@@ -72,7 +73,7 @@ export const KnowledgeView: React.FC<Props> = ({ platform, onNotify, onRefreshBo
 
   const setStatus = async (itemKey: string, status: string) => {
     try {
-      const res = await api.updateKnowledge(itemKey, { status });
+      const res = await api.updateKnowledge(itemKey, { status }, platform);
       setCounts(res.counts);
       invalidateCache("kb:");
       invalidateCache("dust:");
@@ -87,7 +88,7 @@ export const KnowledgeView: React.FC<Props> = ({ platform, onNotify, onRefreshBo
 
   const saveNote = async (itemKey: string) => {
     try {
-      await api.updateKnowledge(itemKey, { user_note: noteDraft });
+      await api.updateKnowledge(itemKey, { user_note: noteDraft }, platform);
       setEditingKey("");
       invalidateCache("kb:");
       invalidateCache("daily:");
@@ -119,26 +120,19 @@ export const KnowledgeView: React.FC<Props> = ({ platform, onNotify, onRefreshBo
       <div className="section-header">
         <div style={{ display: "flex", alignItems: "center", gap: 14, flexWrap: "wrap" }}>
           <h1 className="section-title">学习笔记</h1>
-          <div className="sub-tabs">
-            <button
-              type="button"
-              className={`sub-tab ${viewMode === "videos" ? "active" : ""}`}
-              onClick={() => setViewMode("videos")}
-            >
-              视频笔记
-            </button>
-            <button
-              type="button"
-              className={`sub-tab ${viewMode === "reflections" ? "active" : ""}`}
-              onClick={() => setViewMode("reflections")}
-            >
-              AI 对话反思
-            </button>
-          </div>
+          <GlassTabs
+            value={viewMode}
+            onChange={(k) => setViewMode(k as "videos" | "reflections")}
+            ariaLabel="笔记视图切换"
+            items={[
+              { key: "videos", label: "视频笔记" },
+              { key: "reflections", label: "AI 对话反思" },
+            ]}
+          />
         </div>
         <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
           <button type="button" className="btn btn-soft" onClick={onOpenAiChat}>
-            <IconChat size={14} /> 让 AI 整理与修改
+            <IconChat size={14} /> AI 对话
           </button>
           <a
             href={`/api/knowledge/export-md?status=${encodeURIComponent(filter)}&platform=${platform}&download=true`}
@@ -207,24 +201,23 @@ export const KnowledgeView: React.FC<Props> = ({ platform, onNotify, onRefreshBo
           {/* 状态切换 + 分区筛选 + 关键词搜索 */}
       <div className="card" style={{ display: "grid", gap: 14 }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
-          <div className="sub-tabs" role="tablist">
-            {[
-              { id: "all", text: "全部" },
-              { id: "inbox", text: `待整理 (${counts.inbox})` },
-              { id: "review", text: `需回看 (${counts.review})` },
-              { id: "mastered", text: `已掌握 (${counts.mastered})` },
-              { id: "dismissed", text: `已归档 (${counts.dismissed})` },
-            ].map((t) => (
-              <button key={t.id} type="button" className={`sub-tab ${filter === t.id ? "active" : ""}`} onClick={() => setFilter(t.id)}>
-                {t.text}
-              </button>
-            ))}
-          </div>
+          <GlassTabs
+            value={filter}
+            onChange={setFilter}
+            ariaLabel="笔记状态筛选"
+            items={[
+              { key: "active", label: "全部" },
+              { key: "inbox", label: `待整理 (${counts.inbox})` },
+              { key: "review", label: `需回看 (${counts.review})` },
+              { key: "mastered", label: `已掌握 (${counts.mastered})` },
+              { key: "dismissed", label: `已归档 (${counts.dismissed})` },
+            ]}
+          />
 
           <div style={{ display: "flex", gap: 8, flex: "1 1 260px", maxWidth: 420 }}>
             <input
               className="input"
-              placeholder="搜标题、笔记、标签（如 数学 / 技巧 / 架构）..."
+              placeholder="搜索标题、笔记或标签"
               value={q}
               onChange={(e) => setQ(e.target.value)}
               onKeyDown={(e) => e.key === "Enter" && load(filter, zone, q)}
@@ -283,12 +276,13 @@ export const KnowledgeView: React.FC<Props> = ({ platform, onNotify, onRefreshBo
                     </a>
                     <div className="bili-meta">
                       <span style={{ color: "var(--text)", fontWeight: 600 }}>{item.author_name || "未知创作者"}</span>
-                      <span>{item.tname || item.tag_name}</span>
+                      <span>{item.topic_label || item.tname || item.tag_name || "综合内容"}</span>
                       <span className="mono">{item.view_at ? formatDateTimeFull(item.view_at) : item.view_date}</span>
                     </div>
                     <div className="bili-meta">
                       <span className={`pill ${st.tone}`}>{st.label}</span>
                       <span className="pill">{sourceLevelLabel(item.source_level)}</span>
+                      {item.ai_summary && <span className="pill">已提炼</span>}
                       {item.watch_status === "suspected_reset" && <span className="pill pill-warn">进度为 0</span>}
                     </div>
                   </div>
@@ -296,14 +290,14 @@ export const KnowledgeView: React.FC<Props> = ({ platform, onNotify, onRefreshBo
                   <div style={{ display: "flex", flexWrap: "wrap", gap: 6, justifyContent: "flex-end" }}>
                     <button
                       type="button"
-                      className="btn btn-sm btn-soft"
+                      className={`btn btn-sm ${item.ai_summary ? "" : "btn-soft"}`}
                       disabled={busyKey === item.item_key}
                       onClick={() => runExtract(item.item_key)}
                     >
-                      <IconSpark size={12} /> {busyKey === item.item_key ? "提炼中" : "提炼要点"}
+                      <IconSpark size={12} /> {busyKey === item.item_key ? "提炼中" : item.ai_summary ? "重新提炼" : "提炼要点"}
                     </button>
                     {item.status !== "mastered" && (
-                      <button type="button" className="btn btn-sm btn-primary" onClick={() => setStatus(item.item_key, "mastered")}>
+                      <button type="button" className="btn btn-sm btn-ok" onClick={() => setStatus(item.item_key, "mastered")}>
                         <IconCheck size={12} /> 标为学会
                       </button>
                     )}
@@ -312,9 +306,13 @@ export const KnowledgeView: React.FC<Props> = ({ platform, onNotify, onRefreshBo
                         需回看
                       </button>
                     )}
-                    {item.status !== "dismissed" && (
+                    {item.status !== "dismissed" ? (
                       <button type="button" className="btn btn-sm" onClick={() => setStatus(item.item_key, "dismissed")}>
                         归档
+                      </button>
+                    ) : (
+                      <button type="button" className="btn btn-sm" onClick={() => setStatus(item.item_key, "inbox")}>
+                        恢复待整理
                       </button>
                     )}
                     <a href={item.url} target="_blank" rel="noreferrer" className="btn btn-sm">

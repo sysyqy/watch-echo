@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <title>回响同步助手</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      width: 310px;
+      padding: 16px;
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+      font-size: 13px;
+      color: #151821;
+      background: #f5f7fb;
+    }
+    .head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+    .title { font-size: 15px; font-weight: 600; }
+    .badge {
+      padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 500;
+      background: rgba(100, 116, 139, 0.14); color: #475569;
+    }
+    .badge.ok { background: rgba(21, 128, 61, 0.12); color: #15803d; }
+    .desc { font-size: 12px; color: #64748b; line-height: 1.5; margin-bottom: 12px; }
+    .actions { display: grid; gap: 8px; }
+    button {
+      width: 100%; padding: 9px 12px; border-radius: 10px; border: 1px solid rgba(15, 23, 42, 0.1);
+      background: #fff; color: #151821; font-size: 13px; font-weight: 500; cursor: pointer;
+    }
+    button.primary { background: #0071e3; color: #fff; border-color: transparent; }
+    button:disabled { opacity: 0.55; cursor: not-allowed; }
+    .row {
+      margin-top: 12px; display: flex; align-items: center; justify-content: space-between;
+      font-size: 12px; color: #475569;
+    }
+    .log {
+      margin-top: 12px; padding: 10px; border-radius: 10px; background: rgba(255, 255, 255, 0.85);
+      border: 1px solid rgba(15, 23, 42, 0.08); font-size: 12px; color: #475569; line-height: 1.5;
+    }
+  </style>
+</head>
+<body>
+  <div class="head">
+    <div class="title">回响同步助手</div>
+    <span id="connBadge" class="badge">检测中...</span>
+  </div>
+  <p class="desc">复用当前浏览器已登录状态，一键或每小时自动将油管/抖音观看历史写入本地回响。</p>
+  <div class="actions">
+    <button id="btnYt" class="primary" type="button">立即同步油管历史</button>
+    <button id="btnDy" type="button">同步抖音网页记录</button>
+  </div>
+  <label class="row">
+    <span>每 60 分钟自动同步油管</span>
+    <input id="chkAuto" type="checkbox" checked />
+  </label>
+  <div id="logBox" class="log">等待操作...</div>
+  <script src="popup.js"></script>
+</body>
+</html>

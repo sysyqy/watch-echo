@@ -2,8 +2,9 @@
 
 import React, { useEffect, useMemo, useState } from "react";
 import type * as echarts from "echarts";
-import { api, coverSrc, formatDateTimeFull, platformLabel, PlatformKey, PLATFORM_META } from "../api";
+import { api, coverSrc, formatDateTimeFull, platformAccent, platformLabel, PlatformKey, PLATFORM_META } from "../api";
 import { EChartBox, YearHeatmap } from "../components/Charts";
+import { GlassTabs } from "../components/GlassTabs";
 import { IconDownload, IconExternal, IconRepeat } from "../components/Icons";
 import { getCache, setCache } from "../store/cache";
 
@@ -40,10 +41,11 @@ export const AnnualView: React.FC<Props> = ({ platform, availableYears, defaultY
     };
   }, [year, platform]);
 
+  const accentHex = platformAccent(platform, dark);
+
   const driftOption = useMemo<echarts.EChartsOption>(() => {
     const months = annual?.monthly_drift || [];
     const muted = dark ? "#94a3b8" : "#667085";
-    const accent = dark ? "#58a6ff" : "#2563eb";
     const entColor = "#f59e0b";
     const line = dark ? "rgba(255,255,255,0.07)" : "rgba(15,23,42,0.06)";
     return {
@@ -83,7 +85,7 @@ export const AnnualView: React.FC<Props> = ({ platform, availableYears, defaultY
           stack: "total",
           barMaxWidth: 24,
           data: months.map((m: any) => m.learning_minutes),
-          itemStyle: { color: accent },
+          itemStyle: { color: accentHex },
         },
         {
           name: "娱乐日常",
@@ -95,12 +97,11 @@ export const AnnualView: React.FC<Props> = ({ platform, availableYears, defaultY
         },
       ],
     };
-  }, [annual, dark]);
+  }, [annual, dark, accentHex]);
 
   const rhythmOption = useMemo<echarts.EChartsOption>(() => {
     const hours: number[] = annual?.hourly_counts || new Array(24).fill(0);
     const muted = dark ? "#94a3b8" : "#667085";
-    const accent = dark ? "#58a6ff" : "#2563eb";
     const line = dark ? "rgba(255,255,255,0.07)" : "rgba(15,23,42,0.06)";
     return {
       grid: { left: 36, right: 14, top: 18, bottom: 28 },
@@ -136,12 +137,12 @@ export const AnnualView: React.FC<Props> = ({ platform, availableYears, defaultY
           symbolSize: 5,
           showSymbol: false,
           data: hours,
-          lineStyle: { color: accent, width: 2.5 },
-          areaStyle: { color: dark ? "rgba(88,166,255,0.18)" : "rgba(37,99,235,0.14)" },
+          lineStyle: { color: accentHex, width: 2.5 },
+          areaStyle: { color: dark ? "rgba(88,166,255,0.16)" : "rgba(37,99,235,0.12)" },
         },
       ],
     };
-  }, [annual, dark]);
+  }, [annual, dark, accentHex]);
 
   const s = annual?.summary;
   const spiritList = annual?.spirit_food || [];
@@ -157,18 +158,15 @@ export const AnnualView: React.FC<Props> = ({ platform, availableYears, defaultY
           {year} {PLATFORM_META[platform].brand}年报
         </h1>
         <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
-          <div className="sub-tabs" role="tablist" aria-label="选择年份">
-            {yearChoices.map((y) => (
-              <button
-                key={y}
-                type="button"
-                className={`sub-tab mono ${year === y ? "active" : ""}`}
-                onClick={() => setYear(y)}
-              >
-                {y} 年
-              </button>
-            ))}
-          </div>
+          <GlassTabs
+            value={String(year)}
+            onChange={(k) => setYear(Number(k))}
+            ariaLabel="选择年份"
+            items={yearChoices.map((y) => ({
+              key: String(y),
+              label: <span className="mono">{y} 年</span>,
+            }))}
+          />
           <a href={`/api/annual/${year}/export-html?platform=${platform}&download=true`} className="btn btn-primary">
             <IconDownload size={14} /> 导出离线年报
           </a>
@@ -326,7 +324,7 @@ export const AnnualView: React.FC<Props> = ({ platform, availableYears, defaultY
               <div className="card-title">全年活跃热力图</div>
               <span className="pill num">{s.active_days} 个活跃日</span>
             </div>
-            <YearHeatmap year={year} data={annual.daily_heatmap || []} dark={dark} />
+            <YearHeatmap year={year} data={annual.daily_heatmap || []} dark={dark} accentHex={accentHex} />
           </div>
 
           {/* 精神食粮 vs 电子榨菜（大封面 + 观看时间 + 展开/折叠） */}

@@ -2,9 +2,10 @@
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import type * as echarts from "echarts";
-import { api, CalendarDay, formatSyncMinute, HistoryItem, PlatformKey, PLATFORM_META } from "../api";
+import { api, CalendarDay, formatSyncMinute, HistoryItem, platformAccent, PlatformKey, PLATFORM_META } from "../api";
 import { EChartBox } from "../components/Charts";
 import { ContributionDatePicker } from "../components/ContributionDatePicker";
+import { GlassTabs } from "../components/GlassTabs";
 import { IconChat, IconExternal, IconRefresh, IconSpark } from "../components/Icons";
 import { MarkdownBlock } from "../components/MarkdownBlock";
 import { VideoCard } from "../components/VideoCard";
@@ -106,7 +107,7 @@ export const DailyView: React.FC<Props> = ({
 
   const handleMarkStatus = async (itemKey: string, status: "mastered" | "review" | "dismissed") => {
     try {
-      await api.updateKnowledge(itemKey, { status });
+      await api.updateKnowledge(itemKey, { status }, platform);
       invalidateCache("daily:");
       invalidateCache("kb:");
       invalidateCache("dust:");
@@ -120,12 +121,14 @@ export const DailyView: React.FC<Props> = ({
 
   const stats = data?.stats;
 
+  const accentHex = platformAccent(platform, dark);
+
   // 1. 环形甜甜圈图（学习 / 解压 / 日常）
   const donutOption = useMemo<echarts.EChartsOption>(() => {
     const learn = Number(stats?.learning_minutes || 0);
     const ent = Number(stats?.entertainment_minutes || 0);
     const gen = Number(stats?.general_minutes || 0);
-    const learnColor = dark ? "#3b82f6" : "#1d4ed8";
+    const learnColor = accentHex;
     const entColor = "#f59e0b";
     const genColor = dark ? "#334155" : "#cbd5e1";
     const emptyColor = dark ? "rgba(255,255,255,0.06)" : "rgba(15,23,42,0.06)";
@@ -153,13 +156,12 @@ export const DailyView: React.FC<Props> = ({
         },
       ],
     };
-  }, [stats, dark]);
+  }, [stats, dark, accentHex]);
 
   // 2. 24 小时丝滑面积曲线 + 时段背景带
   const hourlyOption = useMemo<echarts.EChartsOption>(() => {
     const arr: number[] = stats?.hourly_distribution || new Array(24).fill(0);
     const muted = dark ? "#8b94a8" : "#697284";
-    const accent = dark ? "#3b82f6" : "#1d4ed8";
     const line = dark ? "rgba(255,255,255,0.07)" : "rgba(15,23,42,0.06)";
     const nightBand = dark ? "rgba(167, 139, 250, 0.06)" : "rgba(109, 40, 217, 0.04)";
     return {
@@ -199,9 +201,9 @@ export const DailyView: React.FC<Props> = ({
           symbolSize: 5,
           showSymbol: false,
           data: arr,
-          lineStyle: { color: accent, width: 2.4 },
+          lineStyle: { color: accentHex, width: 2.4 },
           areaStyle: {
-            color: dark ? "rgba(59,130,246,0.20)" : "rgba(29,78,216,0.13)",
+            color: dark ? "rgba(59,130,246,0.16)" : "rgba(29,78,216,0.11)",
           },
           markArea: {
             silent: true,
@@ -211,15 +213,15 @@ export const DailyView: React.FC<Props> = ({
         },
       ],
     };
-  }, [stats, dark]);
+  }, [stats, dark, accentHex]);
 
   const lastSync = formatSyncMinute(data?.last_sync_at);
   const modelRaw = String(data?.report?.model_used || "");
   const modelLabel =
     !modelRaw || modelRaw === "local-deterministic" || modelRaw === "local-empty"
-      ? "本地统计"
+      ? ""
       : modelRaw;
-  const hasAiText = Boolean(modelRaw && modelRaw !== "local-deterministic" && modelRaw !== "local-empty");
+  const hasAiText = Boolean(modelLabel);
   const highlights = stats?.highlights;
   const topTopics: Array<{ name: string; count: number; minutes: number; ratio: number }> = stats?.top_topics || [];
   const topCreators: Array<{ name: string; count: number; minutes: number; author_mid?: number }> = stats?.top_creators || [];
@@ -289,6 +291,7 @@ export const DailyView: React.FC<Props> = ({
         days={calendarDays}
         today={today}
         selectedDate={selectedDate}
+        platform={platform}
         dark={dark}
         onSelectDate={(d) => setSelectedDate(d > today ? today : d)}
       />
@@ -367,6 +370,7 @@ export const DailyView: React.FC<Props> = ({
             </div>
             <div className="mono" style={{ display: "flex", justifyContent: "space-between", fontSize: 12, color: "var(--muted)" }}>
               <span>看完 {stats.completed_count}</span>
+              {(stats.viewed_count ?? 0) > 0 && <span>已浏览 {stats.viewed_count}</span>}
               <span>半程 {stats.in_progress_count + stats.suspected_reset_count}</span>
               <span>略过 {stats.skimmed_count}</span>
             </div>
@@ -490,7 +494,7 @@ export const DailyView: React.FC<Props> = ({
                 <IconSpark size={15} /> 今日概览
               </div>
               <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
-                <span className="pill">{modelLabel}</span>
+                {hasAiText && <span className="pill">{modelLabel}</span>}
                 {(data?.report?.tokens_used ?? 0) > 0 && (
                   <span className="pill mono">{data?.report?.tokens_used} tokens</span>
                 )}
@@ -616,23 +620,17 @@ export const DailyView: React.FC<Props> = ({
             <div className="card-head">
               <div className="card-title">观看明细（{filteredItems.length} 条）</div>
               <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
-                <div className="sub-tabs">
-                  {[
-                    { id: "all", label: "全部" },
-                    { id: "learning", label: "学习" },
-                    { id: "entertainment", label: "解压" },
-                    { id: "late", label: "深夜" },
-                  ].map((t) => (
-                    <button
-                      key={t.id}
-                      type="button"
-                      className={`sub-tab ${catFilter === t.id ? "active" : ""}`}
-                      onClick={() => setCatFilter(t.id as any)}
-                    >
-                      {t.label}
-                    </button>
-                  ))}
-                </div>
+                <GlassTabs
+                  value={catFilter}
+                  onChange={(k) => setCatFilter(k as "all" | "learning" | "entertainment" | "late")}
+                  ariaLabel="观看明细分类筛选"
+                  items={[
+                    { key: "all", label: "全部" },
+                    { key: "learning", label: "学习" },
+                    { key: "entertainment", label: "解压" },
+                    { key: "late", label: "深夜" },
+                  ]}
+                />
                 <button type="button" className="btn btn-sm" onClick={() => loadDate(selectedDate)}>
                   <IconRefresh size={13} /> 刷新
                 </button>

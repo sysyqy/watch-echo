@@ -1,0 +1,25 @@
+{
+  "manifest_version": 3,
+  "name": "回响同步助手",
+  "version": "0.6.0",
+  "description": "复用浏览器已登录态自动同步油管与抖音观看记录至本地回响（127.0.0.1:18765）",
+  "permissions": ["storage", "alarms", "history"],
+  "host_permissions": [
+    "http://127.0.0.1:18765/*",
+    "http://localhost:18765/*",
+    "https://www.youtube.com/*",
+    "https://www.douyin.com/*"
+  ],
+  "icons": {
+    "16": "icons/icon16.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "回响同步助手"
+  },
+  "background": {
+    "service_worker": "background.js"
+  }
+}

@@ -101,7 +101,7 @@ def parse_youtube_history(raw_text: str, settings: dict[str, Any] | None = None)
                 "cover": f"https://i.ytimg.com/vi/{vid}/hqdefault.jpg",
                 "url": f"https://www.youtube.com/watch?v={vid}",
                 "duration": 480,
-                "progress": -1,
+                "progress": -2,
                 "view_at": now_ts - idx * 60,
                 "view_date": date_from_ts(now_ts - idx * 60),
                 "watch_count": 1,
@@ -157,7 +157,7 @@ def parse_youtube_history(raw_text: str, settings: dict[str, Any] | None = None)
         if not cover and len(vid) == 11:
             cover = f"https://i.ytimg.com/vi/{vid}/hqdefault.jpg"
         duration = int(entry.get("duration") or 420)
-        progress = int(entry.get("progress") if entry.get("progress") is not None else -1)
+        progress = int(entry.get("progress") if entry.get("progress") is not None else -2)
         zone = str(entry.get("tname") or entry.get("category") or "油管").strip()
         rec = {
             "platform": "youtube",
@@ -181,52 +181,6 @@ def parse_youtube_history(raw_text: str, settings: dict[str, Any] | None = None)
         records.append(enrich_classification(rec, settings))
 
     return records
-
-
-def parse_archive_zip_bytes(
-    raw_bytes: bytes,
-    platform: str,
-    settings: dict[str, Any] | None = None,
-) -> list[dict[str, Any]]:
-    """支持直接拖入 Google Takeout .zip 或抖音导出压缩包，自动识别内部 JSON / HTML / CSV。"""
-    plat = platform.strip().lower()
-    collected: list[dict[str, Any]] = []
-    with zipfile.ZipFile(io.BytesIO(raw_bytes)) as zf:
-        names = sorted(zf.namelist())
-        # 优先 watch-history.json，再考虑 .html / 其它数据文件
-        prioritized = sorted(
-            [n for n in names if not n.endswith("/")],
-            key=lambda n: (
-                0 if n.lower().endswith("watch-history.json") else
-                1 if n.lower().endswith(".json") or n.lower().endswith(".jsonl") else
-                2 if n.lower().endswith("watch-history.html") or n.lower().endswith(".html") else
-                3 if n.lower().endswith(".csv") else 9
-            ),
-        )
-        for name in prioritized:
-            lower = name.lower()
-            if not lower.endswith((".json", ".jsonl", ".html", ".htm", ".csv")):
-                continue
-            if "search-history" in lower:
-                continue
-            try:
-                text = zf.read(name).decode("utf-8-sig", errors="ignore")
-            except Exception:
-                continue
-            if not text.strip():
-                continue
-            if plat == "youtube":
-                parsed = parse_youtube_history(text, settings=settings)
-            elif plat == "douyin":
-                parsed = parse_douyin_history(text, settings=settings)
-            else:
-                from bili_echo.bilibili.history import parse_external_history_json
-                parsed = parse_external_history_json(text, source=f"zip:{name}", settings=settings)
-            if parsed:
-                collected.extend(parsed)
-                if lower.endswith("watch-history.json"):
-                    break
-    return collected
 
 
 def parse_douyin_history(raw_text: str, settings: dict[str, Any] | None = None) -> list[dict[str, Any]]:
@@ -363,7 +317,7 @@ def parse_douyin_history(raw_text: str, settings: dict[str, Any] | None = None) 
             "cover": cover,
             "url": url,
             "duration": duration,
-            "progress": int(entry.get("progress") if entry.get("progress") is not None else -1),
+            "progress": int(entry.get("progress") if entry.get("progress") is not None else -2),
             "view_at": ts,
             "view_date": date_from_ts(ts),
             "watch_count": max(1, int(entry.get("watch_count") or 1)),

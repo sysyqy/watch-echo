@@ -1,7 +1,17 @@
 /** 「设置」视图：三平台统一账号与同步页、分厂商独立 AI 密钥、全库检索、局域网手机端访问与本地备份。 */
 
 import React, { useEffect, useRef, useState } from "react";
-import { api, BalanceResponse, BootstrapPayload, formatSyncMinute, HistoryItem, PlatformKey } from "../api";
+import {
+  api,
+  BalanceResponse,
+  BootstrapPayload,
+  copyTextSafe,
+  formatSyncMinute,
+  HistoryItem,
+  PlatformKey,
+  PlatformSessionState,
+} from "../api";
+import { GlassTabs } from "../components/GlassTabs";
 import {
   IconClose,
   IconDownload,
@@ -13,6 +23,7 @@ import {
   IconSpark,
   IconTrash,
   IconWallet,
+  ProviderAvatar,
 } from "../components/Icons";
 import { MarkdownBlock } from "../components/MarkdownBlock";
 import { VideoCard } from "../components/VideoCard";
@@ -54,14 +65,16 @@ export const SettingsView: React.FC<Props> = ({
   const [qrMessage, setQrMessage] = useState("");
   const pollRef = useRef<number | null>(null);
   const capturePollRef = useRef<number | null>(null);
+  const syncPollRef = useRef<number | null>(null);
 
   const [showManual, setShowManual] = useState(false);
   const [manualForm, setManualForm] = useState({ sessdata: "", bili_jct: "", refresh_token: "", buvid3: "" });
 
   const [syncing, setSyncing] = useState(false);
+  const [syncProgress, setSyncProgress] = useState<string>("");
   const [browserSyncing, setBrowserSyncing] = useState<"" | "douyin" | "youtube">("");
-  const [dySession, setDySession] = useState<SessionStatusState | null>(null);
-  const [ytSession, setYtSession] = useState<SessionStatusState | null>(null);
+  const [dySession, setDySession] = useState<PlatformSessionState | null>(null);
+  const [ytSession, setYtSession] = useState<PlatformSessionState | null>(null);
   const [runsData, setRunsData] = useState<{ runs: any[]; months: any[] }>(
     () => getCache<{ runs: any[]; months: any[] }>("settings:runs") || { runs: [], months: [] }
   );
@@ -86,6 +99,8 @@ export const SettingsView: React.FC<Props> = ({
     local_url: string;
     lan_url: string;
     qr_data_uri: string;
+    firewall_command?: string;
+    http_note?: string;
   } | null>(null);
   const [aiTesting, setAiTesting] = useState(false);
   const [showAiGuide, setShowAiGuide] = useState(false);
@@ -142,6 +157,7 @@ export const SettingsView: React.FC<Props> = ({
     return () => {
       if (pollRef.current) window.clearInterval(pollRef.current);
       if (capturePollRef.current) window.clearInterval(capturePollRef.current);
+      if (syncPollRef.current) window.clearInterval(syncPollRef.current);
     };
   }, []);
 
@@ -221,21 +237,58 @@ export const SettingsView: React.FC<Props> = ({
 
   const handleSync = async (fullBackfill: boolean) => {
     setSyncing(true);
+    setSyncProgress(fullBackfill ? "正在启动全量拉取..." : "正在启动增量同步...");
     try {
-      const res = await api.runSync(fullBackfill);
-      onNotify(res.message);
-      await loadRuns();
-      await onRefreshBootstrap();
+      await api.runSyncAsync(fullBackfill);
+      if (syncPollRef.current) window.clearInterval(syncPollRef.current);
+      syncPollRef.current = window.setInterval(async () => {
+        try {
+          const st = await api.getSyncStatus();
+          setSyncProgress(st.message || `正在同步第 ${st.pages_fetched} 页（${st.items_fetched} 条）`);
+          if (!st.running) {
+            if (syncPollRef.current) {
+              window.clearInterval(syncPollRef.current);
+              syncPollRef.current = null;
+            }
+            setSyncing(false);
+            setSyncProgress("");
+            if (st.error) {
+              onNotify(st.error);
+            } else {
+              onNotify(st.message || "同步完成");
+              await loadRuns();
+              await onRefreshBootstrap();
+            }
+          }
+        } catch {
+          if (syncPollRef.current) {
+            window.clearInterval(syncPollRef.current);
+            syncPollRef.current = null;
+          }
+          setSyncing(false);
+        }
+      }, 1000);
     } catch (err: any) {
-      onNotify(err.message);
-    } finally {
       setSyncing(false);
+      setSyncProgress("");
+      onNotify(err.message);
     }
   };
 
-  const handleStartCapture = async (target: "douyin" | "youtube") => {
+  const handleStartCapture = async (target: "douyin" | "youtube", mode: "auto" | "qr" | "window" = "auto") => {
     try {
-      const res = await api.startPlatformSession(target);
+      const res = await api.startPlatformSession(target, mode);
+      if (target === "douyin") setDySession(res);
+      else setYtSession(res);
+      onNotify(res.message);
+    } catch (err: any) {
+      onNotify(err.message);
+    }
+  };
+
+  const handleRevealCapture = async (target: "douyin" | "youtube") => {
+    try {
+      const res = await api.revealPlatformSession(target);
       if (target === "douyin") setDySession(res);
       else setYtSession(res);
       onNotify(res.message);
@@ -354,20 +407,17 @@ export const SettingsView: React.FC<Props> = ({
     <div className="view-stage">
       <div className="section-header">
         <h1 className="section-title">设置</h1>
-        <div className="sub-tabs" role="tablist">
-          <button type="button" className={`sub-tab ${subTab === "account" ? "active" : ""}`} onClick={() => setSubTab("account")}>
-            账号与同步
-          </button>
-          <button type="button" className={`sub-tab ${subTab === "ai" ? "active" : ""}`} onClick={() => setSubTab("ai")}>
-            AI 服务
-          </button>
-          <button type="button" className={`sub-tab ${subTab === "search" ? "active" : ""}`} onClick={() => setSubTab("search")}>
-            全库检索
-          </button>
-          <button type="button" className={`sub-tab ${subTab === "privacy" ? "active" : ""}`} onClick={() => setSubTab("privacy")}>
-            数据与手机端
-          </button>
-        </div>
+        <GlassTabs
+          value={subTab}
+          onChange={(k) => setSubTab(k as SettingsSubTab)}
+          ariaLabel="设置分组"
+          items={[
+            { key: "account", label: "账号与同步" },
+            { key: "ai", label: "AI 服务" },
+            { key: "search", label: "全库检索" },
+            { key: "privacy", label: "数据与手机端" },
+          ]}
+        />
       </div>
 
       {subTab === "account" && (
@@ -385,27 +435,32 @@ export const SettingsView: React.FC<Props> = ({
 
               <div style={{ display: "grid", gap: 12, alignContent: "start" }}>
                 {auth.logged_in ? (
-                  <div className="card-subtle" style={{ display: "grid", gap: 8 }}>
+                  <div className="card-subtle" style={{ display: "grid", gap: 6 }}>
                     <div style={{ fontWeight: 600 }}>
                       {auth.profile?.uname || "已登录用户"}{" "}
                       <span className="mono" style={{ fontSize: 12, color: "var(--muted)" }}>
                         UID {auth.profile?.mid || "-"}
                       </span>
                     </div>
-                    <div style={{ fontSize: 12, color: "var(--muted)" }}>{auth.health_message}</div>
-                    <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
-                      <span className={`pill ${auth.has_refresh_token ? "pill-ok" : "pill-warn"}`}>
-                        {auth.has_refresh_token ? "自动续期就绪" : "缺少续期令牌"}
-                      </span>
-                      <span className={`pill ${auth.has_buvid ? "pill-ok" : ""}`}>
-                        {auth.has_buvid ? "设备指纹稳定" : "待初始化"}
-                      </span>
-                    </div>
+                    {auth.health && auth.health !== "healthy" && (
+                      <div style={{ fontSize: 12, color: "var(--warn)" }}>{auth.health_message}</div>
+                    )}
+                    {!auth.has_refresh_token && (
+                      <div>
+                        <span className="pill pill-warn">建议重新扫码以启用后台自动续期</span>
+                      </div>
+                    )}
                   </div>
                 ) : (
                   <p style={{ fontSize: 13, color: "var(--muted)" }}>
-                    手机扫码后本地加密存盘，自动同步 B站全量留存历史、稍后再看与收藏夹明细。
+                    手机扫码后本地加密保存，后台自动续期并同步全部留存历史、稍后再看与收藏夹明细。
                   </p>
+                )}
+
+                {syncProgress && (
+                  <div className="card-subtle" style={{ fontSize: 12.5, color: "var(--accent)" }}>
+                    {syncProgress}
+                  </div>
                 )}
 
                 {qr && (
@@ -438,7 +493,7 @@ export const SettingsView: React.FC<Props> = ({
                       />
                     </div>
                     <div className="field">
-                      <label className="field-label">refresh_token（选填）</label>
+                      <label className="field-label">refresh_token</label>
                       <input
                         className="input mono"
                         value={manualForm.refresh_token}
@@ -471,37 +526,20 @@ export const SettingsView: React.FC<Props> = ({
                   {auth.logged_in ? "重新扫码" : "扫码登录"}
                 </button>
                 <button type="button" className="btn" disabled={syncing || !auth.logged_in} onClick={() => handleSync(true)}>
-                  <IconRefresh size={13} /> {syncing ? "拉取中..." : "全量拉取 B站历史"}
+                  <IconRefresh size={13} /> {syncing ? "拉取中..." : "全量拉取历史"}
                 </button>
                 {auth.logged_in && (
-                  <>
-                    <button
-                      type="button"
-                      className="btn"
-                      onClick={async () => {
-                        try {
-                          const r = await api.refreshAuth(false);
-                          onNotify(r.message);
-                          await onRefreshBootstrap();
-                        } catch (err: any) {
-                          onNotify(err.message);
-                        }
-                      }}
-                    >
-                      巡检续期
-                    </button>
-                    <button
-                      type="button"
-                      className="btn btn-danger"
-                      onClick={async () => {
-                        const r = await api.logout();
-                        onNotify(r.message);
-                        await onRefreshBootstrap();
-                      }}
-                    >
-                      注销
-                    </button>
-                  </>
+                  <button
+                    type="button"
+                    className="btn btn-danger"
+                    onClick={async () => {
+                      const r = await api.logout();
+                      onNotify(r.message);
+                      await onRefreshBootstrap();
+                    }}
+                  >
+                    注销
+                  </button>
                 )}
                 <button type="button" className="btn" onClick={() => setShowManual((v) => !v)}>
                   {showManual ? "收起" : "手动凭据"}
@@ -511,14 +549,14 @@ export const SettingsView: React.FC<Props> = ({
 
             <div className="card card-aligned">
               <div className="card-head" style={{ marginBottom: 0 }}>
-                <div className="card-title">按月原始档案与文件导入</div>
-                <span className="pill num">三平台合计 {bootstrap.overview.total_items} 条</span>
+                <div className="card-title">按月档案与文件导入</div>
+                <span className="pill num">合计 {bootstrap.overview.total_items} 条</span>
               </div>
 
               <div style={{ display: "grid", gap: 14, alignContent: "start" }}>
                 {runsData.runs[0] && (
                   <div className="card-subtle" style={{ fontSize: 12.5, color: "var(--muted)" }}>
-                    最近同步（<span className="mono">{formatSyncMinute(runsData.runs[0].finished_at || runsData.runs[0].started_at)}</span>）：
+                    <span className="mono">{formatSyncMinute(runsData.runs[0].finished_at || runsData.runs[0].started_at)}</span>{" "}
                     {runsData.runs[0].message}
                   </div>
                 )}
@@ -526,7 +564,7 @@ export const SettingsView: React.FC<Props> = ({
                 {runsData.months.length > 0 && (
                   <div style={{ display: "grid", gap: 8 }}>
                     <div className="field-label">
-                      <span>按月 JSONL 档案（点击直接打开）</span>
+                      <span>按月 JSONL 档案</span>
                       <button
                         type="button"
                         className="btn btn-sm"
@@ -562,14 +600,14 @@ export const SettingsView: React.FC<Props> = ({
                   <IconRefresh size={13} /> {syncing ? "同步中..." : "增量同步 B站"}
                 </button>
                 <label className="btn" style={{ cursor: "pointer" }}>
-                  导入 B站历史 JSON / ZIP
+                  导入 B站 JSON / ZIP
                   <input type="file" accept=".json,.jsonl,.zip,.txt" hidden onChange={(e) => handleImportFile(e, "bilibili")} />
                 </label>
               </div>
             </div>
           </div>
 
-          {/* 2. 抖音与油管官方窗口扫码同步 + 全量导出包直传 */}
+          {/* 2. 抖音软件内扫码自动翻页 + 油管伴随扩展与 Takeout 导入（严格对齐） */}
           <div className="grid-2">
             <div className={`card card-aligned ${platform === "douyin" ? "card-focus" : ""}`}>
               <div className="card-head" style={{ marginBottom: 0 }}>
@@ -577,10 +615,18 @@ export const SettingsView: React.FC<Props> = ({
                 <span className="pill num">已存 {platCounts.douyin || 0} 条</span>
               </div>
 
-              <div style={{ display: "grid", gap: 10, alignContent: "start" }}>
+              <div className="card-aligned-body">
                 <p style={{ fontSize: 13, color: "var(--muted)" }}>
-                  弹出独立隔离的 Edge 窗口打开抖音官方历史页，手机扫码一次即可自动截获真实跨端记录（含真实标题、作者、封面与时长）；如需补齐多年上万条历史，下方支持导入抖音个人信息压缩包或 JSON。
+                  点击扫码同步后直接在本页弹出二维码，扫码确认即可后台自动翻页拉取真实观看记录；如遇平台滑块校验可一键切出官方窗口完成验证。
                 </p>
+
+                {dySession?.qr_data_uri && (
+                  <div style={{ display: "grid", gap: 8, justifyItems: "start" }}>
+                    <div className="qr-frame" style={{ width: 158, height: 158, padding: 10 }}>
+                      <img src={dySession.qr_data_uri} alt="抖音扫码登录" />
+                    </div>
+                  </div>
+                )}
 
                 {dySession && dySession.state !== "idle" && (
                   <div className="card-subtle" style={{ display: "grid", gap: 4, fontSize: 12.5 }}>
@@ -588,7 +634,7 @@ export const SettingsView: React.FC<Props> = ({
                       {dySession.message}
                     </div>
                     <div className="mono" style={{ color: "var(--muted)" }}>
-                      本次已捕获 {dySession.captured_count} 条，新增入库 {dySession.new_count} 条
+                      已捕获 {dySession.captured_count} 条 · 新增 {dySession.new_count} 条
                     </div>
                   </div>
                 )}
@@ -596,22 +642,33 @@ export const SettingsView: React.FC<Props> = ({
 
               <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
                 {!dyRunning ? (
-                  <button type="button" className="btn btn-primary" onClick={() => handleStartCapture("douyin")}>
-                    扫码登录同步（官方窗口）
-                  </button>
+                  <>
+                    <button type="button" className="btn btn-primary" onClick={() => handleStartCapture("douyin", "qr")}>
+                      扫码登录同步
+                    </button>
+                    <button type="button" className="btn" onClick={() => handleStartCapture("douyin", "window")}>
+                      官方窗口
+                    </button>
+                  </>
                 ) : (
-                  <button type="button" className="btn btn-danger" onClick={() => handleStopCapture("douyin")}>
-                    结束采集并保存
-                  </button>
+                  <>
+                    {!dySession?.window_visible && (
+                      <button type="button" className="btn" onClick={() => handleRevealCapture("douyin")}>
+                        切出官方窗
+                      </button>
+                    )}
+                    <button type="button" className="btn btn-danger" onClick={() => handleStopCapture("douyin")}>
+                      结束并保存
+                    </button>
+                  </>
                 )}
                 <label className="btn" style={{ cursor: "pointer" }}>
-                  导入导出包 (ZIP / JSON / CSV)
+                  导入导出包
                   <input type="file" accept=".zip,.json,.jsonl,.csv,.txt" hidden onChange={(e) => handleImportFile(e, "douyin")} />
                 </label>
                 <button
                   type="button"
                   className="btn"
-                  title="清除早期浏览器标题抓取留下的「发现更多精彩视频」等无效条目"
                   onClick={async () => {
                     const r = await api.purgeDirtyDouyin();
                     onNotify(r.message);
@@ -619,7 +676,7 @@ export const SettingsView: React.FC<Props> = ({
                     await onRefreshBootstrap();
                   }}
                 >
-                  <IconTrash size={13} /> 清理旧占位记录
+                  <IconTrash size={13} /> 清理旧占位
                 </button>
               </div>
             </div>
@@ -630,9 +687,9 @@ export const SettingsView: React.FC<Props> = ({
                 <span className="pill num">已存 {platCounts.youtube || 0} 条</span>
               </div>
 
-              <div style={{ display: "grid", gap: 10, alignContent: "start" }}>
+              <div className="card-aligned-body">
                 <p style={{ fontSize: 13, color: "var(--muted)" }}>
-                  打开独立隔离 Edge 窗口登录 YouTube 历史页即可同步手机与网页近期全部记录；若想一次性导入多年全量历史，直接去 Google Takeout 勾选 YouTube 历史并将 `.zip` 拖入导入即可。
+                  推荐安装随包附带的浏览器扩展：加载进你常用的 Edge 或 Chrome 后，直接复用已登录油管账号每小时自动同步，免重复登录和邮箱验证码。
                 </p>
 
                 {ytSession && ytSession.state !== "idle" && (
@@ -641,37 +698,56 @@ export const SettingsView: React.FC<Props> = ({
                       {ytSession.message}
                     </div>
                     <div className="mono" style={{ color: "var(--muted)" }}>
-                      本次已捕获 {ytSession.captured_count} 条，新增入库 {ytSession.new_count} 条
+                      已捕获 {ytSession.captured_count} 条 · 新增 {ytSession.new_count} 条
                     </div>
                   </div>
                 )}
               </div>
 
               <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-                {!ytRunning ? (
-                  <button type="button" className="btn btn-primary" onClick={() => handleStartCapture("youtube")}>
-                    登录窗口同步（官方历史）
-                  </button>
-                ) : (
-                  <button type="button" className="btn btn-danger" onClick={() => handleStopCapture("youtube")}>
-                    结束采集并保存
-                  </button>
-                )}
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  onClick={async () => {
+                    try {
+                      const r = await api.openLocalPath("extension");
+                      if (r.ok) onNotify(`已打开扩展目录，在浏览器扩展页加载即可：${r.path}`);
+                    } catch (err: any) {
+                      onNotify(err.message);
+                    }
+                  }}
+                >
+                  打开扩展目录
+                </button>
+                <a
+                  href="https://takeout.google.com/settings/takeout/custom/youtube"
+                  target="_blank"
+                  rel="noreferrer"
+                  className="btn"
+                >
+                  Takeout 导出 <IconExternal size={12} />
+                </a>
+                <label className="btn" style={{ cursor: "pointer" }}>
+                  导入压缩包
+                  <input type="file" accept=".zip,.json,.jsonl,.html,.htm" hidden onChange={(e) => handleImportFile(e, "youtube")} />
+                </label>
                 <button
                   type="button"
                   className="btn"
                   disabled={browserSyncing === "youtube"}
                   onClick={() => handleBrowserSync("youtube")}
                 >
-                  <IconRefresh size={13} /> {browserSyncing === "youtube" ? "扫描中..." : "扫本机浏览器记录"}
+                  <IconRefresh size={13} /> {browserSyncing === "youtube" ? "扫描中..." : "扫本机记录"}
                 </button>
-                <label className="btn" style={{ cursor: "pointer" }}>
-                  导入 Takeout (ZIP / JSON / HTML)
-                  <input type="file" accept=".zip,.json,.jsonl,.html,.htm" hidden onChange={(e) => handleImportFile(e, "youtube")} />
-                </label>
-                <a href="https://takeout.google.com/" target="_blank" rel="noreferrer" className="btn">
-                  Takeout 导出 <IconExternal size={12} />
-                </a>
+                {!ytRunning ? (
+                  <button type="button" className="btn" onClick={() => handleStartCapture("youtube", "window")}>
+                    登录窗口
+                  </button>
+                ) : (
+                  <button type="button" className="btn btn-danger" onClick={() => handleStopCapture("youtube")}>
+                    结束并保存
+                  </button>
+                )}
               </div>
             </div>
           </div>
@@ -683,7 +759,7 @@ export const SettingsView: React.FC<Props> = ({
           <div className="card span-7" style={{ display: "grid", gap: 16 }}>
             <div className="card-head" style={{ marginBottom: 0 }}>
               <div className="card-title">
-                <IconSpark size={15} /> AI 服务配置
+                <ProviderAvatar provider={aiForm.provider} size={22} /> AI 服务配置
               </div>
               <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
                 <span className={`pill ${slotHasKey || aiForm.provider === "ollama" ? "pill-ok" : ""}`}>
@@ -891,6 +967,7 @@ export const SettingsView: React.FC<Props> = ({
             <select className="select" style={{ width: 144 }} value={searchStatus} onChange={(e) => setSearchStatus(e.target.value)}>
               <option value="">全部状态</option>
               <option value="completed">已看完</option>
+              <option value="viewed">已浏览</option>
               <option value="in_progress">观看中</option>
               <option value="suspected_reset">进度 0 待核对</option>
               <option value="skimmed">略过</option>
@@ -938,6 +1015,28 @@ export const SettingsView: React.FC<Props> = ({
                 {netInfo && (
                   <div className="mono" style={{ fontSize: 13, color: "var(--text-secondary)" }}>
                     局域网地址：{netInfo.lan_url}
+                  </div>
+                )}
+                {netInfo?.http_note && (
+                  <div style={{ fontSize: 12, color: "var(--muted)", lineHeight: 1.55 }}>
+                    {netInfo.http_note}
+                  </div>
+                )}
+                {netInfo?.firewall_command && (
+                  <div className="firewall-box">
+                    <code className="mono" style={{ fontSize: 11.5, wordBreak: "break-all" }}>
+                      {netInfo.firewall_command}
+                    </code>
+                    <button
+                      type="button"
+                      className="btn btn-sm"
+                      onClick={async () => {
+                        const ok = await copyTextSafe(netInfo.firewall_command || "");
+                        onNotify(ok ? "已复制防火墙放行命令，请在管理员 PowerShell 中运行" : "复制失败，请手动选中命令复制");
+                      }}
+                    >
+                      复制放行命令
+                    </button>
                   </div>
                 )}
                 <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
@@ -1049,7 +1148,7 @@ export const SettingsView: React.FC<Props> = ({
           {legalDocs && (
             <div className="card" style={{ display: "grid", gap: 14 }}>
               <div className="card-title">隐私与协议原文</div>
-              <div className="legal-scroll">
+              <div className="legal-doc">
                 <MarkdownBlock content={legalDocs.privacy + "\n\n" + legalDocs.terms + "\n\n" + legalDocs.disclaimer} />
               </div>
             </div>

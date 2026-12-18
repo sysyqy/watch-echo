@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import { api } from "../api";
+import { GlassTabs } from "./GlassTabs";
 import { IconEcho, IconShield } from "./Icons";
 import { MarkdownBlock } from "./MarkdownBlock";
 
@@ -76,30 +77,17 @@ export const ConsentGate: React.FC<Props> = ({ onAccepted }) => {
         </div>
 
         <div style={{ display: "grid", gap: 12 }}>
-          <div className="sub-tabs" role="tablist">
-            <button
-              type="button"
-              className={`sub-tab ${activeDoc === "privacy" ? "active" : ""}`}
-              onClick={() => setActiveDoc("privacy")}
-            >
-              隐私声明
-            </button>
-            <button
-              type="button"
-              className={`sub-tab ${activeDoc === "terms" ? "active" : ""}`}
-              onClick={() => setActiveDoc("terms")}
-            >
-              使用协议
-            </button>
-            <button
-              type="button"
-              className={`sub-tab ${activeDoc === "disclaimer" ? "active" : ""}`}
-              onClick={() => setActiveDoc("disclaimer")}
-            >
-              免责声明
-            </button>
-          </div>
-          <div className="legal-scroll">
+          <GlassTabs
+            value={activeDoc}
+            onChange={(k) => setActiveDoc(k as "privacy" | "terms" | "disclaimer")}
+            ariaLabel="隐私与协议标签"
+            items={[
+              { key: "privacy", label: "隐私声明" },
+              { key: "terms", label: "使用协议" },
+              { key: "disclaimer", label: "免责声明" },
+            ]}
+          />
+          <div className="legal-doc">
             {docs ? <MarkdownBlock content={docs[activeDoc]} /> : <p style={{ color: "var(--muted)" }}>正在加载条款内容...</p>}
           </div>
         </div>

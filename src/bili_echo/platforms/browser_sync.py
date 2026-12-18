@@ -134,7 +134,7 @@ def parse_browser_history_rows(
             "cover": cover,
             "url": clean_url,
             "duration": est_dur,
-            "progress": -1,
+            "progress": -2,
             "view_at": ts,
             "view_date": date_from_ts(ts),
             "watch_count": visit_cnt,
