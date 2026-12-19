@@ -1,6 +1,7 @@
 /** 「设置」视图：三平台统一账号与同步页、分厂商独立 AI 密钥、全库检索、局域网手机端访问与本地备份。 */
 
 import React, { useEffect, useRef, useState } from "react";
+import { AnimatePresence, motion } from "framer-motion";
 import {
   api,
   BalanceResponse,
@@ -26,10 +27,13 @@ import {
   ProviderAvatar,
 } from "../components/Icons";
 import { MarkdownBlock } from "../components/MarkdownBlock";
+import { BuildContainer, BuildItem, EASE_APPLE, ExpandCollapse, MotionStage, SPRING_SMOOTH } from "../components/Motion";
 import { VideoCard } from "../components/VideoCard";
 import { getCache, invalidateCache, setCache } from "../store/cache";
 
 export type SettingsSubTab = "account" | "ai" | "search" | "privacy";
+
+const SETTINGS_TAB_ORDER: SettingsSubTab[] = ["account", "ai", "search", "privacy"];
 
 interface Props {
   bootstrap: BootstrapPayload;
@@ -56,6 +60,16 @@ export const SettingsView: React.FC<Props> = ({
   onRefreshBootstrap,
 }) => {
   const [subTab, setSubTab] = useState<SettingsSubTab>(initialSubTab);
+  const [subDir, setSubDir] = useState<number>(0);
+
+  const switchSubTab = (next: SettingsSubTab) => {
+    const prevIdx = SETTINGS_TAB_ORDER.indexOf(subTab);
+    const nextIdx = SETTINGS_TAB_ORDER.indexOf(next);
+    if (prevIdx !== nextIdx) {
+      setSubDir(nextIdx > prevIdx ? 1 : -1);
+      setSubTab(next);
+    }
+  };
 
   useEffect(() => {
     setSubTab(initialSubTab);
@@ -404,12 +418,12 @@ export const SettingsView: React.FC<Props> = ({
   const ytRunning = ytSession?.state === "waiting_login" || ytSession?.state === "capturing";
 
   return (
-    <div className="view-stage">
-      <div className="section-header">
+    <BuildContainer className="view-stage">
+      <BuildItem className="section-header">
         <h1 className="section-title">设置</h1>
         <GlassTabs
           value={subTab}
-          onChange={(k) => setSubTab(k as SettingsSubTab)}
+          onChange={(k) => switchSubTab(k as SettingsSubTab)}
           ariaLabel="设置分组"
           items={[
             { key: "account", label: "账号与同步" },
@@ -418,145 +432,311 @@ export const SettingsView: React.FC<Props> = ({
             { key: "privacy", label: "数据与手机端" },
           ]}
         />
-      </div>
+      </BuildItem>
 
-      {subTab === "account" && (
-        <div className="sub-stage" style={{ display: "grid", gap: 20 }}>
-          {/* 1. B站账号与按月档案 */}
-          <div className="grid-2">
-            <div className={`card card-aligned ${platform === "bilibili" ? "card-focus" : ""}`}>
-              <div className="card-head" style={{ marginBottom: 0 }}>
-                <div className="card-title">B站账号</div>
-                <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
-                  <span className="pill num">已存 {platCounts.bilibili || 0} 条</span>
-                  <span className={`pill ${auth.logged_in ? "pill-ok" : ""}`}>{auth.logged_in ? "已绑定" : "未绑定"}</span>
-                </div>
-              </div>
+      <BuildItem className="sub-stage-wrap">
+        <AnimatePresence mode="popLayout" initial={false} custom={subDir}>
+          {subTab === "account" && (
+            <MotionStage key="set-account" direction={subDir}>
+              {/* 1. 三平台等高并排总览卡（B站 | 抖音 | 油管，严格对齐） */}
+              <div className="grid-3">
+                {/* B站 */}
+                <div className={`card card-aligned ${platform === "bilibili" ? "card-focus" : ""}`}>
+                  <div className="card-head" style={{ marginBottom: 0 }}>
+                    <div className="card-title">B站</div>
+                    <span className="sync-hint">
+                      <span className={`status-dot ${auth.logged_in ? "ok" : "warn"}`} />
+                      <span>{platCounts.bilibili || 0} 条</span>
+                    </span>
+                  </div>
 
-              <div style={{ display: "grid", gap: 12, alignContent: "start" }}>
-                {auth.logged_in ? (
-                  <div className="card-subtle" style={{ display: "grid", gap: 6 }}>
-                    <div style={{ fontWeight: 600 }}>
-                      {auth.profile?.uname || "已登录用户"}{" "}
-                      <span className="mono" style={{ fontSize: 12, color: "var(--muted)" }}>
-                        UID {auth.profile?.mid || "-"}
-                      </span>
-                    </div>
-                    {auth.health && auth.health !== "healthy" && (
-                      <div style={{ fontSize: 12, color: "var(--warn)" }}>{auth.health_message}</div>
-                    )}
-                    {!auth.has_refresh_token && (
-                      <div>
-                        <span className="pill pill-warn">建议重新扫码以启用后台自动续期</span>
+                  <div style={{ display: "grid", gap: 12, alignContent: "start" }}>
+                    {auth.logged_in ? (
+                      <div className="card-subtle" style={{ display: "grid", gap: 4 }}>
+                        <div style={{ fontWeight: 600, fontSize: 13.5 }}>
+                          {auth.profile?.uname || "已登录用户"}
+                        </div>
+                        <div className="num" style={{ fontSize: 12, color: "var(--muted)" }}>
+                          UID {auth.profile?.mid || "-"}
+                        </div>
+                        {auth.health && auth.health !== "healthy" && (
+                          <div style={{ fontSize: 12, color: "var(--warn)" }}>{auth.health_message}</div>
+                        )}
+                        {!auth.has_refresh_token && (
+                          <div style={{ fontSize: 12, color: "var(--warn)" }}>建议重新扫码以启用自动续期</div>
+                        )}
                       </div>
+                    ) : (
+                      <p style={{ fontSize: 13, color: "var(--muted)", lineHeight: 1.6 }}>
+                        手机扫码后本地加密保存，后台自动续期并同步观看历史、稍后再看与收藏夹明细。
+                      </p>
+                    )}
+
+                    <ExpandCollapse open={Boolean(syncProgress)}>
+                      <div className="card-subtle" style={{ fontSize: 12.5, color: "var(--accent)" }}>
+                        {syncProgress}
+                      </div>
+                    </ExpandCollapse>
+
+                    <ExpandCollapse open={Boolean(qr)}>
+                      <div style={{ display: "grid", gap: 8, justifyItems: "center" }}>
+                        <div className="qr-frame" style={{ width: 152, height: 152, padding: 8 }}>
+                          {qr && <img src={qr.qr_data_uri} alt="B站扫码登录二维码" />}
+                        </div>
+                        <div style={{ fontSize: 12.5, color: "var(--accent)" }}>{qrMessage}</div>
+                      </div>
+                    </ExpandCollapse>
+                    {!qr && qrMessage && <div style={{ fontSize: 12.5, color: "var(--muted)" }}>{qrMessage}</div>}
+
+                    <ExpandCollapse open={showManual}>
+                      <div className="card-subtle" style={{ display: "grid", gap: 8 }}>
+                        <div className="field">
+                          <label className="field-label">SESSDATA</label>
+                          <input
+                            className="input mono"
+                            type="password"
+                            value={manualForm.sessdata}
+                            onChange={(e) => setManualForm({ ...manualForm, sessdata: e.target.value })}
+                          />
+                        </div>
+                        <div className="field">
+                          <label className="field-label">bili_jct</label>
+                          <input
+                            className="input mono"
+                            value={manualForm.bili_jct}
+                            onChange={(e) => setManualForm({ ...manualForm, bili_jct: e.target.value })}
+                          />
+                        </div>
+                        <div className="field">
+                          <label className="field-label">refresh_token</label>
+                          <input
+                            className="input mono"
+                            value={manualForm.refresh_token}
+                            onChange={(e) => setManualForm({ ...manualForm, refresh_token: e.target.value })}
+                          />
+                        </div>
+                        <button
+                          type="button"
+                          className="btn btn-sm btn-primary"
+                          onClick={async () => {
+                            try {
+                              await api.saveManualAuth(manualForm);
+                              setShowManual(false);
+                              setManualForm({ sessdata: "", bili_jct: "", refresh_token: "", buvid3: "" });
+                              onNotify("凭据已验证并保存");
+                              await onRefreshBootstrap();
+                            } catch (err: any) {
+                              onNotify(err.message);
+                            }
+                          }}
+                        >
+                          验证并保存
+                        </button>
+                      </div>
+                    </ExpandCollapse>
+                  </div>
+
+                  <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+                    <button type="button" className="btn btn-sm btn-primary" onClick={startQrLogin}>
+                      {auth.logged_in ? "重新扫码" : "扫码登录"}
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-sm"
+                      disabled={syncing || !auth.logged_in}
+                      onClick={() => handleSync(true)}
+                    >
+                      <IconRefresh size={12} /> {syncing ? "拉取中" : "全量"}
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-sm"
+                      disabled={syncing || !auth.logged_in}
+                      onClick={() => handleSync(false)}
+                    >
+                      增量
+                    </button>
+                    <button type="button" className="btn btn-sm" onClick={() => setShowManual((v) => !v)}>
+                      {showManual ? "收起" : "手动"}
+                    </button>
+                    {auth.logged_in && (
+                      <button
+                        type="button"
+                        className="btn btn-sm btn-danger"
+                        onClick={async () => {
+                          const r = await api.logout();
+                          onNotify(r.message);
+                          await onRefreshBootstrap();
+                        }}
+                      >
+                        注销
+                      </button>
                     )}
                   </div>
-                ) : (
-                  <p style={{ fontSize: 13, color: "var(--muted)" }}>
-                    手机扫码后本地加密保存，后台自动续期并同步全部留存历史、稍后再看与收藏夹明细。
-                  </p>
-                )}
+                </div>
 
-                {syncProgress && (
-                  <div className="card-subtle" style={{ fontSize: 12.5, color: "var(--accent)" }}>
-                    {syncProgress}
+                {/* 抖音 */}
+                <div className={`card card-aligned ${platform === "douyin" ? "card-focus" : ""}`}>
+                  <div className="card-head" style={{ marginBottom: 0 }}>
+                    <div className="card-title">抖音</div>
+                    <span className="sync-hint">
+                      <span className={`status-dot ${dyRunning ? "warn" : (platCounts.douyin || 0) > 0 ? "ok" : ""}`} />
+                      <span>{platCounts.douyin || 0} 条</span>
+                    </span>
                   </div>
-                )}
 
-                {qr && (
-                  <div style={{ display: "grid", gap: 10, justifyItems: "start" }}>
-                    <div className="qr-frame">
-                      <img src={qr.qr_data_uri} alt="B站扫码登录二维码" />
-                    </div>
-                    <div style={{ fontSize: 13, color: "var(--accent)" }}>{qrMessage}</div>
+                  <div style={{ display: "grid", gap: 12, alignContent: "start" }}>
+                    <p style={{ fontSize: 13, color: "var(--muted)", lineHeight: 1.6 }}>
+                      软件内直接弹出二维码，扫码后后台自动多策略滚动翻页并带回弹重试；实际可拉取深度以抖音网页端接口保留范围为限。
+                    </p>
+
+                    <ExpandCollapse open={Boolean(dySession?.qr_data_uri)}>
+                      <div style={{ display: "grid", gap: 8, justifyItems: "center" }}>
+                        <div className="qr-frame" style={{ width: 152, height: 152, padding: 8 }}>
+                          {dySession?.qr_data_uri && <img src={dySession.qr_data_uri} alt="抖音扫码登录" />}
+                        </div>
+                      </div>
+                    </ExpandCollapse>
+
+                    <ExpandCollapse open={Boolean(dySession && dySession.state !== "idle")}>
+                      {dySession && (
+                        <div className="card-subtle" style={{ display: "grid", gap: 4, fontSize: 12.5 }}>
+                          <div style={{ fontWeight: 500, color: dyRunning ? "var(--accent)" : "var(--text)" }}>
+                            {dySession.message}
+                          </div>
+                          <div className="num" style={{ color: "var(--muted)" }}>
+                            已捕获 {dySession.captured_count} 条 · 新增 {dySession.new_count} 条
+                          </div>
+                        </div>
+                      )}
+                    </ExpandCollapse>
                   </div>
-                )}
-                {!qr && qrMessage && <div style={{ fontSize: 13, color: "var(--muted)" }}>{qrMessage}</div>}
 
-                {showManual && (
-                  <div className="card-subtle" style={{ display: "grid", gap: 10 }}>
-                    <div className="field">
-                      <label className="field-label">SESSDATA</label>
-                      <input
-                        className="input mono"
-                        type="password"
-                        value={manualForm.sessdata}
-                        onChange={(e) => setManualForm({ ...manualForm, sessdata: e.target.value })}
-                      />
-                    </div>
-                    <div className="field">
-                      <label className="field-label">bili_jct</label>
-                      <input
-                        className="input mono"
-                        value={manualForm.bili_jct}
-                        onChange={(e) => setManualForm({ ...manualForm, bili_jct: e.target.value })}
-                      />
-                    </div>
-                    <div className="field">
-                      <label className="field-label">refresh_token</label>
-                      <input
-                        className="input mono"
-                        value={manualForm.refresh_token}
-                        onChange={(e) => setManualForm({ ...manualForm, refresh_token: e.target.value })}
-                      />
-                    </div>
+                  <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                    {!dyRunning ? (
+                      <>
+                        <button type="button" className="btn btn-sm btn-primary" onClick={() => handleStartCapture("douyin", "qr")}>
+                          扫码同步
+                        </button>
+                        <button type="button" className="btn btn-sm" onClick={() => handleStartCapture("douyin", "window")}>
+                          官方窗口
+                        </button>
+                      </>
+                    ) : (
+                      <>
+                        {!dySession?.window_visible && (
+                          <button type="button" className="btn btn-sm" onClick={() => handleRevealCapture("douyin")}>
+                            切出窗口
+                          </button>
+                        )}
+                        <button type="button" className="btn btn-sm btn-danger" onClick={() => handleStopCapture("douyin")}>
+                          结束保存
+                        </button>
+                      </>
+                    )}
+                    <button
+                      type="button"
+                      className="btn btn-sm"
+                      title="清理旧版误抓的占位记录"
+                      onClick={async () => {
+                        const r = await api.purgeDirtyDouyin();
+                        onNotify(r.message);
+                        invalidateCache();
+                        await onRefreshBootstrap();
+                      }}
+                    >
+                      <IconTrash size={12} /> 清理占位
+                    </button>
+                  </div>
+                </div>
+
+                {/* 油管 */}
+                <div className={`card card-aligned ${platform === "youtube" ? "card-focus" : ""}`}>
+                  <div className="card-head" style={{ marginBottom: 0 }}>
+                    <div className="card-title">油管</div>
+                    <span className="sync-hint">
+                      <span className={`status-dot ${ytRunning ? "warn" : (platCounts.youtube || 0) > 0 ? "ok" : ""}`} />
+                      <span>{platCounts.youtube || 0} 条</span>
+                    </span>
+                  </div>
+
+                  <div style={{ display: "grid", gap: 12, alignContent: "start" }}>
+                    <p style={{ fontSize: 13, color: "var(--muted)", lineHeight: 1.6 }}>
+                      推荐安装随包扩展，复用浏览器已登录态自动翻页同步（最高 40 页，免重复登录）；也可一键扫描本机多浏览器记录或导入 Takeout 压缩包。
+                    </p>
+
+                    <ExpandCollapse open={Boolean(ytSession && ytSession.state !== "idle")}>
+                      {ytSession && (
+                        <div className="card-subtle" style={{ display: "grid", gap: 4, fontSize: 12.5 }}>
+                          <div style={{ fontWeight: 500, color: ytRunning ? "var(--accent)" : "var(--text)" }}>
+                            {ytSession.message}
+                          </div>
+                          <div className="num" style={{ color: "var(--muted)" }}>
+                            已捕获 {ytSession.captured_count} 条 · 新增 {ytSession.new_count} 条
+                          </div>
+                        </div>
+                      )}
+                    </ExpandCollapse>
+                  </div>
+
+                  <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
                     <button
                       type="button"
                       className="btn btn-sm btn-primary"
                       onClick={async () => {
                         try {
-                          await api.saveManualAuth(manualForm);
-                          setShowManual(false);
-                          setManualForm({ sessdata: "", bili_jct: "", refresh_token: "", buvid3: "" });
-                          onNotify("凭据已验证并保存");
-                          await onRefreshBootstrap();
+                          const r = await api.openLocalPath("extension");
+                          if (r.ok) onNotify(`已打开扩展目录，请在浏览器扩展页重新加载：${r.path}`);
                         } catch (err: any) {
                           onNotify(err.message);
                         }
                       }}
                     >
-                      验证并保存
+                      打开扩展目录
                     </button>
+                    <button
+                      type="button"
+                      className="btn btn-sm"
+                      disabled={browserSyncing === "youtube"}
+                      onClick={() => handleBrowserSync("youtube")}
+                    >
+                      <IconRefresh size={12} /> {browserSyncing === "youtube" ? "扫描中" : "扫浏览器"}
+                    </button>
+                    <a
+                      href="https://takeout.google.com/settings/takeout/custom/youtube"
+                      target="_blank"
+                      rel="noreferrer"
+                      className="btn btn-sm"
+                    >
+                      Takeout <IconExternal size={11} />
+                    </a>
+                    {!ytRunning ? (
+                      <button type="button" className="btn btn-sm" onClick={() => handleStartCapture("youtube", "window")}>
+                        登录窗口
+                      </button>
+                    ) : (
+                      <button type="button" className="btn btn-sm btn-danger" onClick={() => handleStopCapture("youtube")}>
+                        结束保存
+                      </button>
+                    )}
                   </div>
-                )}
+                </div>
               </div>
 
-              <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
-                <button type="button" className="btn btn-primary" onClick={startQrLogin}>
-                  {auth.logged_in ? "重新扫码" : "扫码登录"}
-                </button>
-                <button type="button" className="btn" disabled={syncing || !auth.logged_in} onClick={() => handleSync(true)}>
-                  <IconRefresh size={13} /> {syncing ? "拉取中..." : "全量拉取历史"}
-                </button>
-                {auth.logged_in && (
-                  <button
-                    type="button"
-                    className="btn btn-danger"
-                    onClick={async () => {
-                      const r = await api.logout();
-                      onNotify(r.message);
-                      await onRefreshBootstrap();
-                    }}
-                  >
-                    注销
-                  </button>
-                )}
-                <button type="button" className="btn" onClick={() => setShowManual((v) => !v)}>
-                  {showManual ? "收起" : "手动凭据"}
-                </button>
-              </div>
-            </div>
+              {/* 2. 全宽本地档案与文件导入条 */}
+              <div className="card" style={{ display: "grid", gap: 16 }}>
+                <div className="card-head" style={{ marginBottom: 0 }}>
+                  <div className="card-title">本地档案与文件导入</div>
+                  <span className="num" style={{ fontSize: 12.5, color: "var(--muted)" }}>
+                    合计 {bootstrap.overview.total_items} 条
+                  </span>
+                </div>
 
-            <div className="card card-aligned">
-              <div className="card-head" style={{ marginBottom: 0 }}>
-                <div className="card-title">按月档案与文件导入</div>
-                <span className="pill num">合计 {bootstrap.overview.total_items} 条</span>
-              </div>
-
-              <div style={{ display: "grid", gap: 14, alignContent: "start" }}>
                 {runsData.runs[0] && (
-                  <div className="card-subtle" style={{ fontSize: 12.5, color: "var(--muted)" }}>
-                    <span className="mono">{formatSyncMinute(runsData.runs[0].finished_at || runsData.runs[0].started_at)}</span>{" "}
+                  <div className="card-subtle" style={{ fontSize: 13, color: "var(--text-secondary)" }}>
+                    <span className="num" style={{ color: "var(--muted)", marginRight: 8 }}>
+                      {formatSyncMinute(runsData.runs[0].finished_at || runsData.runs[0].started_at)}
+                    </span>
                     {runsData.runs[0].message}
                   </div>
                 )}
@@ -564,7 +744,7 @@ export const SettingsView: React.FC<Props> = ({
                 {runsData.months.length > 0 && (
                   <div style={{ display: "grid", gap: 8 }}>
                     <div className="field-label">
-                      <span>按月 JSONL 档案</span>
+                      <span>按月归档文件</span>
                       <button
                         type="button"
                         className="btn btn-sm"
@@ -581,181 +761,40 @@ export const SettingsView: React.FC<Props> = ({
                         <button
                           key={m.month}
                           type="button"
-                          className="pill pill-clickable mono"
+                          className="pill pill-clickable num"
                           onClick={async () => {
                             const r = await api.openLocalPath("history", m.file);
                             if (r.ok) onNotify(`已打开：${r.path}`);
                           }}
                         >
-                          {m.month}.jsonl ({m.records})
+                          {m.month} ({m.records})
                         </button>
                       ))}
                     </div>
                   </div>
                 )}
+
+                <div style={{ display: "flex", flexWrap: "wrap", gap: 8, paddingTop: 4 }}>
+                  <label className="btn btn-sm" style={{ cursor: "pointer" }}>
+                    导入 B站 JSON / ZIP
+                    <input type="file" accept=".json,.jsonl,.zip,.txt" hidden onChange={(e) => handleImportFile(e, "bilibili")} />
+                  </label>
+                  <label className="btn btn-sm" style={{ cursor: "pointer" }}>
+                    导入抖音导出包
+                    <input type="file" accept=".zip,.json,.jsonl,.csv,.txt" hidden onChange={(e) => handleImportFile(e, "douyin")} />
+                  </label>
+                  <label className="btn btn-sm" style={{ cursor: "pointer" }}>
+                    导入油管 Takeout
+                    <input type="file" accept=".zip,.json,.jsonl,.html,.htm" hidden onChange={(e) => handleImportFile(e, "youtube")} />
+                  </label>
+                </div>
               </div>
+            </MotionStage>
+          )}
 
-              <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
-                <button type="button" className="btn" disabled={syncing || !auth.logged_in} onClick={() => handleSync(false)}>
-                  <IconRefresh size={13} /> {syncing ? "同步中..." : "增量同步 B站"}
-                </button>
-                <label className="btn" style={{ cursor: "pointer" }}>
-                  导入 B站 JSON / ZIP
-                  <input type="file" accept=".json,.jsonl,.zip,.txt" hidden onChange={(e) => handleImportFile(e, "bilibili")} />
-                </label>
-              </div>
-            </div>
-          </div>
-
-          {/* 2. 抖音软件内扫码自动翻页 + 油管伴随扩展与 Takeout 导入（严格对齐） */}
-          <div className="grid-2">
-            <div className={`card card-aligned ${platform === "douyin" ? "card-focus" : ""}`}>
-              <div className="card-head" style={{ marginBottom: 0 }}>
-                <div className="card-title">抖音同步</div>
-                <span className="pill num">已存 {platCounts.douyin || 0} 条</span>
-              </div>
-
-              <div className="card-aligned-body">
-                <p style={{ fontSize: 13, color: "var(--muted)" }}>
-                  点击扫码同步后直接在本页弹出二维码，扫码确认即可后台自动翻页拉取真实观看记录；如遇平台滑块校验可一键切出官方窗口完成验证。
-                </p>
-
-                {dySession?.qr_data_uri && (
-                  <div style={{ display: "grid", gap: 8, justifyItems: "start" }}>
-                    <div className="qr-frame" style={{ width: 158, height: 158, padding: 10 }}>
-                      <img src={dySession.qr_data_uri} alt="抖音扫码登录" />
-                    </div>
-                  </div>
-                )}
-
-                {dySession && dySession.state !== "idle" && (
-                  <div className="card-subtle" style={{ display: "grid", gap: 4, fontSize: 12.5 }}>
-                    <div style={{ fontWeight: 600, color: dyRunning ? "var(--accent)" : "var(--text)" }}>
-                      {dySession.message}
-                    </div>
-                    <div className="mono" style={{ color: "var(--muted)" }}>
-                      已捕获 {dySession.captured_count} 条 · 新增 {dySession.new_count} 条
-                    </div>
-                  </div>
-                )}
-              </div>
-
-              <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-                {!dyRunning ? (
-                  <>
-                    <button type="button" className="btn btn-primary" onClick={() => handleStartCapture("douyin", "qr")}>
-                      扫码登录同步
-                    </button>
-                    <button type="button" className="btn" onClick={() => handleStartCapture("douyin", "window")}>
-                      官方窗口
-                    </button>
-                  </>
-                ) : (
-                  <>
-                    {!dySession?.window_visible && (
-                      <button type="button" className="btn" onClick={() => handleRevealCapture("douyin")}>
-                        切出官方窗
-                      </button>
-                    )}
-                    <button type="button" className="btn btn-danger" onClick={() => handleStopCapture("douyin")}>
-                      结束并保存
-                    </button>
-                  </>
-                )}
-                <label className="btn" style={{ cursor: "pointer" }}>
-                  导入导出包
-                  <input type="file" accept=".zip,.json,.jsonl,.csv,.txt" hidden onChange={(e) => handleImportFile(e, "douyin")} />
-                </label>
-                <button
-                  type="button"
-                  className="btn"
-                  onClick={async () => {
-                    const r = await api.purgeDirtyDouyin();
-                    onNotify(r.message);
-                    invalidateCache();
-                    await onRefreshBootstrap();
-                  }}
-                >
-                  <IconTrash size={13} /> 清理旧占位
-                </button>
-              </div>
-            </div>
-
-            <div className={`card card-aligned ${platform === "youtube" ? "card-focus" : ""}`}>
-              <div className="card-head" style={{ marginBottom: 0 }}>
-                <div className="card-title">油管同步</div>
-                <span className="pill num">已存 {platCounts.youtube || 0} 条</span>
-              </div>
-
-              <div className="card-aligned-body">
-                <p style={{ fontSize: 13, color: "var(--muted)" }}>
-                  推荐安装随包附带的浏览器扩展：加载进你常用的 Edge 或 Chrome 后，直接复用已登录油管账号每小时自动同步，免重复登录和邮箱验证码。
-                </p>
-
-                {ytSession && ytSession.state !== "idle" && (
-                  <div className="card-subtle" style={{ display: "grid", gap: 4, fontSize: 12.5 }}>
-                    <div style={{ fontWeight: 600, color: ytRunning ? "var(--accent)" : "var(--text)" }}>
-                      {ytSession.message}
-                    </div>
-                    <div className="mono" style={{ color: "var(--muted)" }}>
-                      已捕获 {ytSession.captured_count} 条 · 新增 {ytSession.new_count} 条
-                    </div>
-                  </div>
-                )}
-              </div>
-
-              <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-                <button
-                  type="button"
-                  className="btn btn-primary"
-                  onClick={async () => {
-                    try {
-                      const r = await api.openLocalPath("extension");
-                      if (r.ok) onNotify(`已打开扩展目录，在浏览器扩展页加载即可：${r.path}`);
-                    } catch (err: any) {
-                      onNotify(err.message);
-                    }
-                  }}
-                >
-                  打开扩展目录
-                </button>
-                <a
-                  href="https://takeout.google.com/settings/takeout/custom/youtube"
-                  target="_blank"
-                  rel="noreferrer"
-                  className="btn"
-                >
-                  Takeout 导出 <IconExternal size={12} />
-                </a>
-                <label className="btn" style={{ cursor: "pointer" }}>
-                  导入压缩包
-                  <input type="file" accept=".zip,.json,.jsonl,.html,.htm" hidden onChange={(e) => handleImportFile(e, "youtube")} />
-                </label>
-                <button
-                  type="button"
-                  className="btn"
-                  disabled={browserSyncing === "youtube"}
-                  onClick={() => handleBrowserSync("youtube")}
-                >
-                  <IconRefresh size={13} /> {browserSyncing === "youtube" ? "扫描中..." : "扫本机记录"}
-                </button>
-                {!ytRunning ? (
-                  <button type="button" className="btn" onClick={() => handleStartCapture("youtube", "window")}>
-                    登录窗口
-                  </button>
-                ) : (
-                  <button type="button" className="btn btn-danger" onClick={() => handleStopCapture("youtube")}>
-                    结束并保存
-                  </button>
-                )}
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {subTab === "ai" && (
-        <div className="grid-12 sub-stage">
+          {subTab === "ai" && (
+            <MotionStage key="set-ai" direction={subDir}>
+              <div className="grid-12">
           <div className="card span-7" style={{ display: "grid", gap: 16 }}>
             <div className="card-head" style={{ marginBottom: 0 }}>
               <div className="card-title">
@@ -943,12 +982,14 @@ export const SettingsView: React.FC<Props> = ({
                 <span className="num">{bootstrap.token_usage_total} tokens</span>
               </div>
             </div>
+            </div>
           </div>
-        </div>
-      )}
+            </MotionStage>
+          )}
 
-      {subTab === "search" && (
-        <div className="card sub-stage" style={{ display: "grid", gap: 16 }}>
+          {subTab === "search" && (
+            <MotionStage key="set-search" direction={subDir}>
+              <div className="card" style={{ display: "grid", gap: 16 }}>
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
             <input
               className="input"
@@ -986,11 +1027,13 @@ export const SettingsView: React.FC<Props> = ({
               <VideoCard key={item.item_key} item={item} />
             ))}
           </div>
-        </div>
-      )}
+              </div>
+            </MotionStage>
+          )}
 
-      {subTab === "privacy" && (
-        <div className="sub-stage" style={{ display: "grid", gap: 20 }}>
+          {subTab === "privacy" && (
+            <MotionStage key="set-privacy" direction={subDir}>
+              <div style={{ display: "grid", gap: 20 }}>
           {/* 手机端局域网访问卡片 */}
           <div className="card" style={{ display: "grid", gap: 14 }}>
             <div className="card-head" style={{ marginBottom: 0 }}>
@@ -1117,7 +1160,7 @@ export const SettingsView: React.FC<Props> = ({
               <div className="field" style={{ alignContent: "start" }}>
                 <label className="field-label">
                   <span>输入 DESTROY 确认清空数据库、档案与密钥</span>
-                  <span className="mono">{formatSyncMinute(bootstrap.consent.accepted_at)}</span>
+                  <span className="num">{formatSyncMinute(bootstrap.consent.accepted_at)}</span>
                 </label>
                 <input
                   className="input mono"
@@ -1153,48 +1196,69 @@ export const SettingsView: React.FC<Props> = ({
               </div>
             </div>
           )}
-        </div>
-      )}
+              </div>
+            </MotionStage>
+          )}
+        </AnimatePresence>
+      </BuildItem>
 
-      {showAiGuide && (
-        <div className="modal-mask" onClick={() => setShowAiGuide(false)}>
-          <div className="modal-panel" onClick={(e) => e.stopPropagation()}>
-            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-              <h2 style={{ fontSize: 18, fontWeight: 600 }}>AI 接入简明教程</h2>
-              <button type="button" className="btn btn-icon" onClick={() => setShowAiGuide(false)}>
-                <IconClose size={16} />
-              </button>
-            </div>
-            <div style={{ display: "grid", gap: 12 }}>
-              {bootstrap.ai.presets.map((p) => (
-                <div key={p.id} className="card-subtle" style={{ display: "grid", gap: 6 }}>
-                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-                    <strong style={{ fontSize: 14 }}>{p.name}</strong>
-                    <div style={{ display: "flex", gap: 6 }}>
-                      {p.key_url && (
-                        <a href={p.key_url} target="_blank" rel="noreferrer" className="btn btn-sm btn-soft">
-                          获取 Key <IconExternal size={11} />
-                        </a>
-                      )}
-                      {p.billing_url && (
-                        <a href={p.billing_url} target="_blank" rel="noreferrer" className="btn btn-sm">
-                          充值/用量 <IconExternal size={11} />
-                        </a>
-                      )}
+      <AnimatePresence>
+        {showAiGuide && (
+          <motion.div
+            key="guide-mask"
+            className="modal-mask"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.2, ease: EASE_APPLE }}
+            onClick={() => setShowAiGuide(false)}
+          >
+            <motion.div
+              key="guide-panel"
+              className="modal-panel"
+              initial={{ opacity: 0, scale: 0.96, y: 12 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.97, y: 8 }}
+              transition={SPRING_SMOOTH}
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+                <h2 style={{ fontSize: 18, fontWeight: 600 }}>AI 接入简明教程</h2>
+                <button type="button" className="btn btn-icon" onClick={() => setShowAiGuide(false)}>
+                  <IconClose size={16} />
+                </button>
+              </div>
+              <div style={{ display: "grid", gap: 12 }}>
+                {bootstrap.ai.presets.map((p) => (
+                  <div key={p.id} className="card-subtle" style={{ display: "grid", gap: 6 }}>
+                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                      <strong style={{ fontSize: 14 }}>{p.name}</strong>
+                      <div style={{ display: "flex", gap: 6 }}>
+                        {p.key_url && (
+                          <a href={p.key_url} target="_blank" rel="noreferrer" className="btn btn-sm btn-soft">
+                            获取 Key <IconExternal size={11} />
+                          </a>
+                        )}
+                        {p.billing_url && (
+                          <a href={p.billing_url} target="_blank" rel="noreferrer" className="btn btn-sm">
+                            充值/用量 <IconExternal size={11} />
+                          </a>
+                        )}
+                      </div>
                     </div>
+                    {p.guide_hint && <div style={{ fontSize: 12.5, color: "var(--muted)" }}>{p.guide_hint}</div>}
+                    {p.base_url && (
+                      <div className="mono" style={{ fontSize: 11.5, color: "var(--text-secondary)" }}>
+                        Base URL: {p.base_url} · 默认模型: {p.default_model}
+                      </div>
+                    )}
                   </div>
-                  {p.guide_hint && <div style={{ fontSize: 12.5, color: "var(--muted)" }}>{p.guide_hint}</div>}
-                  {p.base_url && (
-                    <div className="mono" style={{ fontSize: 11.5, color: "var(--text-secondary)" }}>
-                      Base URL: {p.base_url} · 默认模型: {p.default_model}
-                    </div>
-                  )}
-                </div>
-              ))}
-            </div>
-          </div>
-        </div>
-      )}
-    </div>
+                ))}
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </BuildContainer>
   );
 };

@@ -579,13 +579,13 @@ export async function copyTextSafe(text: string): Promise<boolean> {
 export function platformAccent(platform: PlatformKey, dark: boolean): string {
   switch (platform) {
     case "bilibili":
-      return dark ? "#38bdf8" : "#0ea5e9";
+      return dark ? "#38bdf8" : "#0284c7";
     case "douyin":
       return dark ? "#2dd4bf" : "#0d9488";
     case "youtube":
-      return dark ? "#fb7185" : "#e11d48";
+      return dark ? "#fb7185" : "#be123c";
     default:
-      return dark ? "#2997ff" : "#0071e3";
+      return dark ? "#5aa2e8" : "#2e6da4";
   }
 }
 

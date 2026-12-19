@@ -43,10 +43,58 @@ _SCROLL_INNER_JS = """(() => {
       if (diff > bestScore) { best = el; bestScore = diff; }
     }
   }
-  const step = Math.max(760, Math.floor((best.clientHeight || 720) * 0.85));
-  best.scrollTop = (best.scrollTop || 0) + step;
-  if (best !== document.scrollingElement) { window.scrollBy(0, 220); }
+  const targetTop = Math.max(0, (best.scrollHeight || 0) - (best.clientHeight || 0));
+  const step = Math.max(960, Math.floor((best.clientHeight || 760) * 1.15));
+  best.scrollTop = Math.min(targetTop, (best.scrollTop || 0) + step);
+  const cards = document.querySelectorAll(
+    '[data-e2e="user-post-list"] li, a[href*="/video/"], ytd-video-renderer, yt-lockup-view-model'
+  );
+  if (cards.length > 0) {
+    const last = cards[cards.length - 1];
+    try { last.scrollIntoView({ behavior: 'instant', block: 'end' }); } catch (_) {}
+  }
+  try {
+    best.dispatchEvent(new WheelEvent('wheel', { deltaY: 960, bubbles: true, cancelable: true }));
+    best.dispatchEvent(new Event('scroll', { bubbles: true }));
+    window.dispatchEvent(new WheelEvent('wheel', { deltaY: 960, bubbles: true, cancelable: true }));
+    window.dispatchEvent(new Event('scroll', { bubbles: true }));
+  } catch (_) {}
+  if (best !== document.scrollingElement) { window.scrollBy(0, 320); }
+  const btns = Array.from(document.querySelectorAll('button, div[role="button"], span'));
+  for (const b of btns) {
+    const t = (b.innerText || '').trim();
+    if ((t === '加载更多' || t === '点击重试' || t === '重新加载') && b.offsetParent !== null) {
+      try { b.click(); } catch (_) {}
+      break;
+    }
+  }
   return best.scrollTop || window.scrollY || 0;
+})()"""
+
+_NUDGE_REBOUND_JS = """(() => {
+  const els = Array.from(document.querySelectorAll('div, main, section'));
+  let best = document.scrollingElement || document.documentElement;
+  let bestScore = (best.scrollHeight || 0) - (best.clientHeight || 0);
+  for (const el of els) {
+    if (el.clientHeight < 220 || el.scrollHeight <= el.clientHeight + 40) continue;
+    const st = getComputedStyle(el);
+    if (st.overflowY === 'auto' || st.overflowY === 'scroll' || st.overflowY === 'overlay') {
+      const diff = el.scrollHeight - el.clientHeight;
+      if (diff > bestScore) { best = el; bestScore = diff; }
+    }
+  }
+  const bottom = Math.max(0, (best.scrollHeight || 0) - (best.clientHeight || 0));
+  best.scrollTop = Math.max(0, bottom - 420);
+  try { best.dispatchEvent(new Event('scroll', { bubbles: true })); } catch (_) {}
+  setTimeout(() => {
+    best.scrollTop = best.scrollHeight || bottom;
+    try {
+      best.dispatchEvent(new WheelEvent('wheel', { deltaY: 1200, bubbles: true, cancelable: true }));
+      best.dispatchEvent(new Event('scroll', { bubbles: true }));
+      window.dispatchEvent(new WheelEvent('wheel', { deltaY: 1200, bubbles: true, cancelable: true }));
+    } catch (_) {}
+  }, 180);
+  return bottom;
 })()"""
 
 _DOUYIN_CLICK_LOGIN_JS = """(() => {
@@ -759,11 +807,12 @@ class PlatformCaptureManager:
         last_ingest_at = 0.0
         clicked_login = False
         scraped_qr = False
-        no_more_hits = 0
+        consecutive_no_more = 0
+        reached_api_end = False
         stagnant_scrolls = 0
         prev_captured_at_scroll = 0
         history_pages = 0
-        deadline = started_at + 360.0
+        deadline = started_at + 600.0
 
         async with websockets.connect(ws_url, max_size=32 * 1024 * 1024) as ws:
             await ws.send(json.dumps({"id": 1, "method": "Network.enable"}))
@@ -821,7 +870,7 @@ class PlatformCaptureManager:
                         )
                     )
 
-                # 仅在进入历史捕获阶段（或油管窗口内）执行内部滚动翻页
+                # 仅在进入历史捕获阶段（或油管窗口内）执行多策略滚动翻页
                 if (state_now == "capturing" or plat == "youtube") and now - last_scroll_at >= 1.9:
                     last_scroll_at = now
                     cur_cap = int(cur_st.get("captured_count", 0))
@@ -832,12 +881,16 @@ class PlatformCaptureManager:
                     prev_captured_at_scroll = cur_cap
 
                     if state_now == "capturing" and (
-                        no_more_hits >= 1
-                        or (stagnant_scrolls >= 5 and last_ingest_at > 0 and (now - last_ingest_at) >= 10.0)
-                        or history_pages >= 80
+                        consecutive_no_more >= 2
+                        or (consecutive_no_more == 1 and stagnant_scrolls >= 4 and last_ingest_at > 0 and (now - last_ingest_at) >= 10.0)
+                        or (stagnant_scrolls >= 12 and last_ingest_at > 0 and (now - last_ingest_at) >= 24.0)
+                        or history_pages >= 250
                     ):
+                        if consecutive_no_more >= 1:
+                            reached_api_end = True
                         break
 
+                    use_rebound = state_now == "capturing" and stagnant_scrolls in {4, 8}
                     eval_id_seq += 1
                     await ws.send(
                         json.dumps(
@@ -845,7 +898,7 @@ class PlatformCaptureManager:
                                 "id": eval_id_seq,
                                 "method": "Runtime.evaluate",
                                 "params": {
-                                    "expression": _SCROLL_INNER_JS,
+                                    "expression": _NUDGE_REBOUND_JS if use_rebound else _SCROLL_INNER_JS,
                                     "returnByValue": True,
                                 },
                             }
@@ -931,11 +984,24 @@ class PlatformCaptureManager:
                                 hide_ev.set()
                             try:
                                 hm, _ = extract_douyin_pagination(json.loads(body_text))
-                                if not hm:
-                                    no_more_hits += 1
+                                if hm:
+                                    consecutive_no_more = 0
+                                else:
+                                    consecutive_no_more += 1
+                                    if consecutive_no_more == 1:
+                                        eval_id_seq += 1
+                                        await ws.send(
+                                            json.dumps(
+                                                {
+                                                    "id": eval_id_seq,
+                                                    "method": "Runtime.evaluate",
+                                                    "params": {"expression": _NUDGE_REBOUND_JS, "returnByValue": True},
+                                                }
+                                            )
+                                        )
                             except ValueError:
                                 pass
-                        added_cnt = self._ingest_captured_json(plat, kind, body_text, seen_keys)
+                        added_cnt = self._ingest_captured_json(plat, kind, body_text, seen_keys, page_num=history_pages)
                         if added_cnt > 0:
                             last_ingest_at = time.monotonic()
 
@@ -958,7 +1024,11 @@ class PlatformCaptureManager:
             if cur.get("state") != "error":
                 cap = int(cur.get("captured_count", 0))
                 new_c = int(cur.get("new_count", 0))
-                msg_done = f"自动同步完成，共捕获 {cap} 条，新增 {new_c} 条" if cap > 0 else "同步结束，暂未捕获到新记录"
+                if cap > 0:
+                    suffix = "（已达抖音网页端接口保留上限）" if plat == "douyin" and reached_api_end else ""
+                    msg_done = f"自动同步完成，共捕获 {cap} 条，新增 {new_c} 条{suffix}"
+                else:
+                    msg_done = "同步结束，暂未捕获到新记录"
                 self._sessions[plat] = {
                     **cur,
                     "state": "done",
@@ -1022,7 +1092,15 @@ class PlatformCaptureManager:
             elif status in {"4", "5", "expired"}:
                 cur["message"] = "二维码已过期，正在刷新..."
 
-    def _ingest_captured_json(self, plat: str, kind: str, body_text: str, seen_keys: set[str]) -> int:
+    def _ingest_captured_json(
+        self,
+        plat: str,
+        kind: str,
+        body_text: str,
+        seen_keys: set[str],
+        *,
+        page_num: int = 0,
+    ) -> int:
         try:
             payload = json.loads(body_text)
         except ValueError:
@@ -1046,6 +1124,7 @@ class PlatformCaptureManager:
             cur = self._sessions.get(plat, {})
             cap = int(cur.get("captured_count", 0)) + len(fresh)
             new_c = int(cur.get("new_count", 0)) + int(res.get("new", 0))
+            page_tag = f"（第 {page_num} 页）" if page_num > 0 else ""
             self._sessions[plat] = {
                 **cur,
                 "state": "capturing",
@@ -1054,6 +1133,6 @@ class PlatformCaptureManager:
                 "needs_verify": False,
                 "captured_count": cap,
                 "new_count": new_c,
-                "message": f"正在自动翻页同步：已捕获 {cap} 条（新增 {new_c} 条）",
+                "message": f"正在自动翻页同步{page_tag}：已捕获 {cap} 条（新增 {new_c} 条）",
             }
         return len(fresh)

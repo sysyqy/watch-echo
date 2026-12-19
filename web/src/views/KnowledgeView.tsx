@@ -1,9 +1,11 @@
 /** 「笔记」视图：按状态/分区/关键词筛选、一键导出 NotebookLM/Obsidian 通用 Markdown 笔记与 AI 复盘联动。 */
 
 import React, { useEffect, useState } from "react";
+import { AnimatePresence } from "framer-motion";
 import { api, coverSrc, formatDateTimeFull, KnowledgeItem, platformLabel, PlatformKey, sourceLevelLabel } from "../api";
 import { GlassTabs } from "../components/GlassTabs";
 import { IconChat, IconCheck, IconDownload, IconExternal, IconSearch, IconSpark } from "../components/Icons";
+import { BuildContainer, BuildItem, ExpandCollapse, MotionStage } from "../components/Motion";
 import { getCache, invalidateCache, setCache } from "../store/cache";
 
 interface Props {
@@ -116,8 +118,8 @@ export const KnowledgeView: React.FC<Props> = ({ platform, onNotify, onRefreshBo
   };
 
   return (
-    <div className="view-stage">
-      <div className="section-header">
+    <BuildContainer className="view-stage">
+      <BuildItem className="section-header">
         <div style={{ display: "flex", alignItems: "center", gap: 14, flexWrap: "wrap" }}>
           <h1 className="section-title">学习笔记</h1>
           <GlassTabs
@@ -152,10 +154,12 @@ export const KnowledgeView: React.FC<Props> = ({ platform, onNotify, onRefreshBo
             打开笔记目录
           </button>
         </div>
-      </div>
+      </BuildItem>
 
+      <BuildItem className="sub-stage-wrap">
+        <AnimatePresence mode="popLayout" initial={false}>
       {viewMode === "reflections" ? (
-        <div className="sub-stage" style={{ display: "grid", gap: 14 }}>
+        <MotionStage key="kb-reflections">
           <div className="card" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
             <span style={{ fontSize: 13.5, color: "var(--muted)" }}>
               通过「AI 对话」整理或保存的复盘反思会自动按分类存储在本地 `data/ai_notes/` 目录。
@@ -185,7 +189,7 @@ export const KnowledgeView: React.FC<Props> = ({ platform, onNotify, onRefreshBo
                     <span className="pill pill-accent">{rf.category}</span>
                     <strong style={{ fontSize: 15 }}>{rf.title}</strong>
                   </div>
-                  <span className="mono" style={{ fontSize: 12, color: "var(--muted)" }}>
+                  <span className="num" style={{ fontSize: 12, color: "var(--muted)" }}>
                     {rf.created_at}
                   </span>
                 </div>
@@ -195,9 +199,9 @@ export const KnowledgeView: React.FC<Props> = ({ platform, onNotify, onRefreshBo
               </div>
             ))
           )}
-        </div>
+        </MotionStage>
       ) : (
-        <>
+        <MotionStage key="kb-videos">
           {/* 状态切换 + 分区筛选 + 关键词搜索 */}
       <div className="card" style={{ display: "grid", gap: 14 }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
@@ -274,16 +278,20 @@ export const KnowledgeView: React.FC<Props> = ({ platform, onNotify, onRefreshBo
                     <a href={item.url} target="_blank" rel="noreferrer" className="bili-title" style={{ fontSize: 16 }}>
                       {item.title}
                     </a>
-                    <div className="bili-meta">
-                      <span style={{ color: "var(--text)", fontWeight: 600 }}>{item.author_name || "未知创作者"}</span>
+                    <div className="meta-dot-row">
+                      <span style={{ color: "var(--text)", fontWeight: 500 }}>{item.author_name || "未知创作者"}</span>
+                      <span className="meta-sep">·</span>
                       <span>{item.topic_label || item.tname || item.tag_name || "综合内容"}</span>
-                      <span className="mono">{item.view_at ? formatDateTimeFull(item.view_at) : item.view_date}</span>
+                      <span className="meta-sep">·</span>
+                      <span>{item.view_at ? formatDateTimeFull(item.view_at) : item.view_date}</span>
                     </div>
-                    <div className="bili-meta">
+                    <div className="bili-meta" style={{ gap: 8 }}>
                       <span className={`pill ${st.tone}`}>{st.label}</span>
-                      <span className="pill">{sourceLevelLabel(item.source_level)}</span>
-                      {item.ai_summary && <span className="pill">已提炼</span>}
-                      {item.watch_status === "suspected_reset" && <span className="pill pill-warn">进度为 0</span>}
+                      <span style={{ fontSize: 12, color: "var(--muted)" }}>
+                        {sourceLevelLabel(item.source_level)}
+                        {item.ai_summary ? " · 已提炼" : ""}
+                        {item.watch_status === "suspected_reset" ? " · 进度为 0" : ""}
+                      </span>
                     </div>
                   </div>
 
@@ -343,7 +351,7 @@ export const KnowledgeView: React.FC<Props> = ({ platform, onNotify, onRefreshBo
                   </div>
                 )}
 
-                {isEditing ? (
+                <ExpandCollapse open={isEditing}>
                   <div style={{ display: "grid", gap: 8 }}>
                     <textarea
                       className="textarea"
@@ -360,7 +368,8 @@ export const KnowledgeView: React.FC<Props> = ({ platform, onNotify, onRefreshBo
                       </button>
                     </div>
                   </div>
-                ) : (
+                </ExpandCollapse>
+                {!isEditing && (
                   <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12 }}>
                     <span style={{ fontSize: 13, color: item.user_note ? "var(--text-secondary)" : "var(--muted)" }}>
                       {item.user_note ? `我的笔记：${item.user_note}` : "暂无个人笔记"}
@@ -382,8 +391,10 @@ export const KnowledgeView: React.FC<Props> = ({ platform, onNotify, onRefreshBo
           })}
         </div>
       )}
-        </>
+        </MotionStage>
       )}
-    </div>
+        </AnimatePresence>
+      </BuildItem>
+    </BuildContainer>
   );
 };

@@ -1,7 +1,8 @@
-/** 应用顶层壳：统一 GlassTabs 液态玻璃滑块导航、同步昼夜切肤、独立 AI 对话页与多平台切换。 */
+/** 应用顶层壳：统一陶感轻玻璃顶栏、framer-motion 可打断方向感知过场与 Toast 入退场动效。 */
 
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
+import { AnimatePresence, motion } from "framer-motion";
 import { api, BootstrapPayload, coverSrc, PlatformKey, PLATFORM_META } from "./api";
 import { AiChatDrawer } from "./components/AiChatDrawer";
 import { ConsentGate } from "./components/ConsentGate";
@@ -15,6 +16,7 @@ import {
   IconEcho,
   IconSliders,
 } from "./components/Icons";
+import { MotionStage, SPRING_SNAPPY } from "./components/Motion";
 import { StatusDrawer } from "./components/StatusDrawer";
 import { ThemeToggle } from "./components/ThemeToggle";
 import { getCache, invalidateCache, setCache } from "./store/cache";
@@ -27,12 +29,14 @@ import { SettingsSubTab, SettingsView } from "./views/SettingsView";
 
 type TabKey = "daily" | "antidust" | "knowledge" | "annual" | "chat" | "settings";
 
+const TAB_ORDER: TabKey[] = ["daily", "antidust", "knowledge", "annual", "chat", "settings"];
+
 const MAIN_NAV: Array<{ key: Exclude<TabKey, "settings">; label: string; icon: React.ReactNode }> = [
-  { key: "daily", label: "今日", icon: <IconCalendar size={15} /> },
-  { key: "antidust", label: "待看", icon: <IconClock size={15} /> },
-  { key: "knowledge", label: "笔记", icon: <IconBook size={15} /> },
-  { key: "annual", label: "年度报告", icon: <IconChart size={15} /> },
-  { key: "chat", label: "AI 对话", icon: <IconChat size={15} /> },
+  { key: "daily", label: "今日", icon: <IconCalendar size={14} /> },
+  { key: "antidust", label: "待看", icon: <IconClock size={14} /> },
+  { key: "knowledge", label: "笔记", icon: <IconBook size={14} /> },
+  { key: "annual", label: "年报", icon: <IconChart size={14} /> },
+  { key: "chat", label: "对话", icon: <IconChat size={14} /> },
 ];
 
 const PLATFORMS: PlatformKey[] = ["all", "bilibili", "douyin", "youtube"];
@@ -57,6 +61,10 @@ export const App: React.FC = () => {
   });
   const [visualDark, setVisualDark] = useState<boolean>(dark);
   const [toast, setToast] = useState<string>("");
+  const [stageDir, setStageDir] = useState<number>(0);
+
+  const prevTabRef = useRef<TabKey>(activeTab);
+  const prevPlatRef = useRef<PlatformKey>(platform);
   const themeTimer = useRef<number | null>(null);
 
   const notify = useCallback((msg: string) => setToast(msg), []);
@@ -82,6 +90,26 @@ export const App: React.FC = () => {
     return () => {
       if (themeTimer.current) window.clearTimeout(themeTimer.current);
     };
+  }, []);
+
+  const switchPlatform = useCallback((nextPlat: PlatformKey) => {
+    const prevIdx = PLATFORMS.indexOf(prevPlatRef.current);
+    const nextIdx = PLATFORMS.indexOf(nextPlat);
+    if (prevIdx !== nextIdx) {
+      setStageDir(nextIdx > prevIdx ? 1 : -1);
+      prevPlatRef.current = nextPlat;
+      setPlatform(nextPlat);
+    }
+  }, []);
+
+  const switchTab = useCallback((nextTab: TabKey) => {
+    const prevIdx = TAB_ORDER.indexOf(prevTabRef.current);
+    const nextIdx = TAB_ORDER.indexOf(nextTab);
+    if (prevIdx !== nextIdx) {
+      setStageDir(nextIdx > prevIdx ? 1 : -1);
+      prevTabRef.current = nextTab;
+      setActiveTab(nextTab);
+    }
   }, []);
 
   const handleThemeToggle = (e: React.MouseEvent<HTMLButtonElement>) => {
@@ -112,7 +140,7 @@ export const App: React.FC = () => {
       } else {
         setDark(nextDark);
       }
-    }, 60);
+    }, 55);
   };
 
   const loadBootstrap = useCallback(async () => {
@@ -131,10 +159,13 @@ export const App: React.FC = () => {
     });
   }, [loadBootstrap, notify]);
 
-  const goSettings = useCallback((sub: SettingsSubTab = "account") => {
-    setSettingsSubTab(sub);
-    setActiveTab("settings");
-  }, []);
+  const goSettings = useCallback(
+    (sub: SettingsSubTab = "account") => {
+      setSettingsSubTab(sub);
+      switchTab("settings");
+    },
+    [switchTab]
+  );
 
   if (!bootstrap) {
     if (bootError) {
@@ -175,7 +206,20 @@ export const App: React.FC = () => {
             }}
           />
         </div>
-        {toast && <div className="toast">{toast}</div>}
+        <AnimatePresence>
+          {toast && (
+            <motion.div
+              key="toast"
+              className="toast"
+              initial={{ opacity: 0, y: 16, scale: 0.96 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: 12, scale: 0.96 }}
+              transition={SPRING_SNAPPY}
+            >
+              {toast}
+            </motion.div>
+          )}
+        </AnimatePresence>
       </>
     );
   }
@@ -197,7 +241,7 @@ export const App: React.FC = () => {
               title="打开 GitHub 项目主页"
             >
               <span className="brand-mark">
-                <IconEcho size={18} />
+                <IconEcho size={17} />
               </span>
               <span>{PLATFORM_META[platform].brand}</span>
             </a>
@@ -205,7 +249,7 @@ export const App: React.FC = () => {
             <GlassTabs
               size="md"
               value={platform}
-              onChange={(pk) => setPlatform(pk as PlatformKey)}
+              onChange={(pk) => switchPlatform(pk as PlatformKey)}
               ariaLabel="平台切换"
               items={PLATFORMS.map((pk) => ({
                 key: pk,
@@ -219,7 +263,7 @@ export const App: React.FC = () => {
               size="md"
               value={activeTab === "settings" ? "daily" : activeTab}
               hideThumb={activeTab === "settings"}
-              onChange={(k) => setActiveTab(k as TabKey)}
+              onChange={(k) => switchTab(k as TabKey)}
               ariaLabel="主导航"
               items={MAIN_NAV.map((item) => ({
                 key: item.key,
@@ -266,75 +310,79 @@ export const App: React.FC = () => {
         </header>
       </div>
 
-      <main key={platform} className="page platform-stage">
-        {activeTab === "daily" && (
-          <DailyView
-            key={`daily-${refreshNonce}`}
-            today={bootstrap.today}
-            platform={platform}
-            dark={dark}
-            onNotify={notify}
-            onRefreshBootstrap={loadBootstrap}
-            onGoSettings={goSettings}
-            onOpenAiChat={() => setAiChatOpen(true)}
-          />
-        )}
-        {activeTab === "antidust" && (
-          <AntiDustView
-            key={`dust-${refreshNonce}`}
-            platform={platform}
-            onNotify={notify}
-            onRefreshBootstrap={loadBootstrap}
-          />
-        )}
-        {activeTab === "knowledge" && (
-          <KnowledgeView
-            key={`kb-${refreshNonce}`}
-            platform={platform}
-            onNotify={notify}
-            onRefreshBootstrap={loadBootstrap}
-            onOpenAiChat={() => setAiChatOpen(true)}
-          />
-        )}
-        {activeTab === "annual" && (
-          <AnnualView
-            key={`annual-${refreshNonce}`}
-            platform={platform}
-            availableYears={bootstrap.overview.available_years}
-            defaultYear={defaultYear}
-            dark={dark}
-            onNotify={notify}
-          />
-        )}
-        {activeTab === "chat" && (
-          <AiChatView
-            platform={platform}
-            aiReady={aiReady}
-            provider={bootstrap.ai.provider || "deepseek"}
-            userName={uname}
-            activeConversationId={activeConversationId}
-            onSelectConversation={setActiveConversationId}
-            onNotify={notify}
-            onDataChanged={async () => {
-              invalidateCache();
-              await loadBootstrap();
-              setRefreshNonce((n) => n + 1);
-            }}
-            onGoAiSettings={() => goSettings("ai")}
-          />
-        )}
-        {activeTab === "settings" && (
-          <SettingsView
-            bootstrap={bootstrap}
-            platform={platform}
-            initialSubTab={settingsSubTab}
-            onNotify={notify}
-            onRefreshBootstrap={async () => {
-              invalidateCache();
-              await loadBootstrap();
-            }}
-          />
-        )}
+      <main className="page">
+        <AnimatePresence mode="popLayout" initial={false} custom={stageDir}>
+          <MotionStage key={`${platform}:${activeTab}`} direction={stageDir}>
+            {activeTab === "daily" && (
+              <DailyView
+                key={`daily-${refreshNonce}`}
+                today={bootstrap.today}
+                platform={platform}
+                dark={dark}
+                onNotify={notify}
+                onRefreshBootstrap={loadBootstrap}
+                onGoSettings={goSettings}
+                onOpenAiChat={() => setAiChatOpen(true)}
+              />
+            )}
+            {activeTab === "antidust" && (
+              <AntiDustView
+                key={`dust-${refreshNonce}`}
+                platform={platform}
+                onNotify={notify}
+                onRefreshBootstrap={loadBootstrap}
+              />
+            )}
+            {activeTab === "knowledge" && (
+              <KnowledgeView
+                key={`kb-${refreshNonce}`}
+                platform={platform}
+                onNotify={notify}
+                onRefreshBootstrap={loadBootstrap}
+                onOpenAiChat={() => setAiChatOpen(true)}
+              />
+            )}
+            {activeTab === "annual" && (
+              <AnnualView
+                key={`annual-${refreshNonce}`}
+                platform={platform}
+                availableYears={bootstrap.overview.available_years}
+                defaultYear={defaultYear}
+                dark={dark}
+                onNotify={notify}
+              />
+            )}
+            {activeTab === "chat" && (
+              <AiChatView
+                platform={platform}
+                aiReady={aiReady}
+                provider={bootstrap.ai.provider || "deepseek"}
+                userName={uname}
+                activeConversationId={activeConversationId}
+                onSelectConversation={setActiveConversationId}
+                onNotify={notify}
+                onDataChanged={async () => {
+                  invalidateCache();
+                  await loadBootstrap();
+                  setRefreshNonce((n) => n + 1);
+                }}
+                onGoAiSettings={() => goSettings("ai")}
+              />
+            )}
+            {activeTab === "settings" && (
+              <SettingsView
+                bootstrap={bootstrap}
+                platform={platform}
+                initialSubTab={settingsSubTab}
+                onNotify={notify}
+                onRefreshBootstrap={async () => {
+                  invalidateCache();
+                  await loadBootstrap();
+                }}
+              />
+            )}
+          </MotionStage>
+        </AnimatePresence>
       </main>
 
       <StatusDrawer
@@ -357,7 +405,7 @@ export const App: React.FC = () => {
         provider={bootstrap.ai.provider || "deepseek"}
         activeConversationId={activeConversationId}
         onConversationChange={setActiveConversationId}
-        onExpandFullView={() => setActiveTab("chat")}
+        onExpandFullView={() => switchTab("chat")}
         onClose={() => setAiChatOpen(false)}
         onNotify={notify}
         onDataChanged={async () => {
@@ -368,7 +416,20 @@ export const App: React.FC = () => {
         onGoAiSettings={() => goSettings("ai")}
       />
 
-      {toast && <div className="toast">{toast}</div>}
+      <AnimatePresence>
+        {toast && (
+          <motion.div
+            key="toast"
+            className="toast"
+            initial={{ opacity: 0, y: 16, scale: 0.96 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: 12, scale: 0.96 }}
+            transition={SPRING_SNAPPY}
+          >
+            {toast}
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 };

@@ -1,9 +1,11 @@
 /** 悬浮状态面板：直连账号扫码、多平台智能同步、AI 余额与本地备份。 */
 
 import React, { useEffect, useRef, useState } from "react";
+import { AnimatePresence, motion } from "framer-motion";
 import { api, coverSrc, formatSyncMinute, PlatformKey, PLATFORM_META } from "../api";
 import type { SettingsSubTab } from "../views/SettingsView";
 import { IconClose, IconDownload, IconExternal, IconRefresh, IconSliders, IconWallet } from "./Icons";
+import { EASE_APPLE, ExpandCollapse, SPRING_SMOOTH } from "./Motion";
 import { getCache, setCache } from "../store/cache";
 
 interface Props {
@@ -68,8 +70,6 @@ export const StatusDrawer: React.FC<Props> = ({
     }
     return () => stopPolling();
   }, [open, platform]);
-
-  if (!open) return null;
 
   const runBiliAsyncSync = async (fullBackfill: boolean) => {
     setSyncing(true);
@@ -184,29 +184,49 @@ export const StatusDrawer: React.FC<Props> = ({
 
   const syncBtnLabel =
     platform === "douyin"
-      ? "打开抖音历史窗同步"
+      ? "同步抖音记录"
       : platform === "youtube"
-        ? "打开油管历史窗同步"
-        : "立即同步最新记录";
+        ? "同步油管记录"
+        : "同步最新记录";
 
   return (
-    <div className="drawer-mask" onClick={onClose}>
-      <aside className="drawer-panel" onClick={(e) => e.stopPropagation()} aria-label="状态面板">
-        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-          <div>
-            <h2 style={{ fontSize: 18, fontWeight: 700, letterSpacing: "-0.02em" }}>
-              {PLATFORM_META[platform].brand}状态
-            </h2>
-            {lastSyncTime && (
-              <div className="mono" style={{ fontSize: 11.5, color: "var(--muted)", marginTop: 2 }}>
-                上次同步 {lastSyncTime}
+    <AnimatePresence>
+      {open && (
+        <motion.div
+          key="status-mask"
+          className="drawer-mask"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: 0.2, ease: EASE_APPLE }}
+          onClick={onClose}
+        >
+          <motion.aside
+            key="status-panel"
+            className="drawer-panel"
+            initial={{ x: 32, opacity: 0, scale: 0.985 }}
+            animate={{ x: 0, opacity: 1, scale: 1 }}
+            exit={{ x: 24, opacity: 0, scale: 0.985 }}
+            transition={SPRING_SMOOTH}
+            onClick={(e) => e.stopPropagation()}
+            aria-label="状态面板"
+          >
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+              <div>
+                <h2 style={{ fontSize: 18, fontWeight: 600, letterSpacing: "-0.02em" }}>
+                  {PLATFORM_META[platform].brand}状态
+                </h2>
+                {lastSyncTime && (
+                  <div className="sync-hint" style={{ marginTop: 2 }}>
+                    <span className="sync-hint-dot" />
+                    <span>同步于 {lastSyncTime}</span>
+                  </div>
+                )}
               </div>
-            )}
-          </div>
-          <button type="button" className="btn btn-icon" onClick={onClose} aria-label="关闭">
-            <IconClose size={16} />
-          </button>
-        </div>
+              <button type="button" className="btn btn-icon" onClick={onClose} aria-label="关闭">
+                <IconClose size={16} />
+              </button>
+            </div>
 
         {/* 账号状态 */}
         <div className="card-subtle" style={{ display: "grid", gap: 12 }}>
@@ -230,14 +250,14 @@ export const StatusDrawer: React.FC<Props> = ({
             </div>
           </div>
 
-          {qr && (
+          <ExpandCollapse open={Boolean(qr)}>
             <div style={{ display: "grid", justifyItems: "center", gap: 8, paddingTop: 4 }}>
               <div className="qr-frame" style={{ width: 164, height: 164 }}>
-                <img src={qr.qr_data_uri} alt="扫码登录" />
+                {qr && <img src={qr.qr_data_uri} alt="扫码登录" />}
               </div>
               <div style={{ fontSize: 12.5, color: "var(--accent)" }}>{qrMsg}</div>
             </div>
-          )}
+          </ExpandCollapse>
           {!qr && qrMsg && <div style={{ fontSize: 12, color: "var(--muted)" }}>{qrMsg}</div>}
 
           <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
@@ -451,7 +471,9 @@ export const StatusDrawer: React.FC<Props> = ({
             )}
           </div>
         </div>
-      </aside>
-    </div>
+          </motion.aside>
+        </motion.div>
+      )}
+    </AnimatePresence>
   );
 };

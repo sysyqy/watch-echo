@@ -1,6 +1,7 @@
-/** 「今日」Bento 看板：时间环形甜甜圈 + 观看投入度 + 作息节律 + 结构化今日概览 + 24h 曲线与内容主题条 + SWR 0ms 缓存。 */
+/** 「今日」Bento 看板：统一温润陶感卡片、无衬线时间戳、合并 AI 复盘与结构概览、交错建构入场动画。 */
 
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
+import { AnimatePresence, motion } from "framer-motion";
 import type * as echarts from "echarts";
 import { api, CalendarDay, formatSyncMinute, HistoryItem, platformAccent, PlatformKey, PLATFORM_META } from "../api";
 import { EChartBox } from "../components/Charts";
@@ -8,6 +9,7 @@ import { ContributionDatePicker } from "../components/ContributionDatePicker";
 import { GlassTabs } from "../components/GlassTabs";
 import { IconChat, IconExternal, IconRefresh, IconSpark } from "../components/Icons";
 import { MarkdownBlock } from "../components/MarkdownBlock";
+import { BuildContainer, BuildItem, EASE_APPLE, MotionStage } from "../components/Motion";
 import { VideoCard } from "../components/VideoCard";
 import { getCache, invalidateCache, setCache } from "../store/cache";
 import type { SettingsSubTab } from "./SettingsView";
@@ -37,10 +39,9 @@ export const DailyView: React.FC<Props> = ({
   );
   const [data, setData] = useState<any | null>(() => getCache<any>(`daily:${platform}:${today}`));
   const [catFilter, setCatFilter] = useState<"all" | "learning" | "entertainment" | "late">("all");
+  const [insightTab, setInsightTab] = useState<"ai" | "overview">("overview");
   const [generating, setGenerating] = useState(false);
-  const [showFullAi, setShowFullAi] = useState(true);
   const [tldrBusy, setTldrBusy] = useState<string>("");
-  const aiDigestRef = useRef<HTMLDivElement | null>(null);
 
   const loadDate = async (d: string) => {
     const safe = d > today ? today : d;
@@ -68,20 +69,26 @@ export const DailyView: React.FC<Props> = ({
     loadDate(selectedDate);
   }, [selectedDate, platform]);
 
+  const modelRaw = String(data?.report?.model_used || "");
+  const modelLabel =
+    !modelRaw || modelRaw === "local-deterministic" || modelRaw === "local-empty"
+      ? ""
+      : modelRaw;
+  const hasAiText = Boolean(modelLabel);
+
+  useEffect(() => {
+    setInsightTab(hasAiText ? "ai" : "overview");
+  }, [hasAiText, selectedDate, platform]);
+
   const handleGenerate = async () => {
     setGenerating(true);
     try {
       const res = await api.generateDaily(selectedDate, platform);
       setCache(`daily:${platform}:${selectedDate}`, res);
       setData(res);
-      if (res.ai_ready) {
-        setShowFullAi(true);
-        window.setTimeout(() => {
-          aiDigestRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
-        }, 80);
-      }
+      if (res.ai_ready) setInsightTab("ai");
       await onRefreshBootstrap();
-      onNotify(res.ai_ready ? "AI 今日复盘已生成并展开在下方" : "已更新本地统计（前往设置填入 AI Key 后可生成智能复盘）");
+      onNotify(res.ai_ready ? "AI 今日复盘已更新" : "已更新本地统计（配置 AI Key 后可生成智能复盘）");
     } catch (err: any) {
       onNotify(err.message || "生成失败");
     } finally {
@@ -120,18 +127,15 @@ export const DailyView: React.FC<Props> = ({
   };
 
   const stats = data?.stats;
-
   const accentHex = platformAccent(platform, dark);
 
-  // 1. 环形甜甜圈图（学习 / 解压 / 日常）
   const donutOption = useMemo<echarts.EChartsOption>(() => {
     const learn = Number(stats?.learning_minutes || 0);
     const ent = Number(stats?.entertainment_minutes || 0);
     const gen = Number(stats?.general_minutes || 0);
-    const learnColor = accentHex;
-    const entColor = "#f59e0b";
-    const genColor = dark ? "#334155" : "#cbd5e1";
-    const emptyColor = dark ? "rgba(255,255,255,0.06)" : "rgba(15,23,42,0.06)";
+    const entColor = dark ? "#e09f3e" : "#c27820";
+    const genColor = dark ? "rgba(255,255,255,0.14)" : "rgba(36,32,26,0.14)";
+    const emptyColor = dark ? "rgba(255,255,255,0.06)" : "rgba(36,32,26,0.06)";
     const hasData = learn + ent + gen > 0;
     return {
       tooltip: {
@@ -142,13 +146,13 @@ export const DailyView: React.FC<Props> = ({
       series: [
         {
           type: "pie",
-          radius: ["62%", "88%"],
+          radius: ["64%", "88%"],
           avoidLabelOverlap: false,
           label: { show: false },
-          itemStyle: { borderWidth: 2, borderColor: dark ? "#151925" : "#ffffff" },
+          itemStyle: { borderWidth: 2, borderColor: dark ? "#161a24" : "#fdfbf7" },
           data: hasData
             ? [
-                { value: learn, name: "学习输入", itemStyle: { color: learnColor } },
+                { value: learn, name: "学习输入", itemStyle: { color: accentHex } },
                 { value: ent, name: "轻松解压", itemStyle: { color: entColor } },
                 { value: gen, name: "综合日常", itemStyle: { color: genColor } },
               ]
@@ -158,12 +162,11 @@ export const DailyView: React.FC<Props> = ({
     };
   }, [stats, dark, accentHex]);
 
-  // 2. 24 小时丝滑面积曲线 + 时段背景带
   const hourlyOption = useMemo<echarts.EChartsOption>(() => {
     const arr: number[] = stats?.hourly_distribution || new Array(24).fill(0);
-    const muted = dark ? "#8b94a8" : "#697284";
-    const line = dark ? "rgba(255,255,255,0.07)" : "rgba(15,23,42,0.06)";
-    const nightBand = dark ? "rgba(167, 139, 250, 0.06)" : "rgba(109, 40, 217, 0.04)";
+    const muted = dark ? "#8a92a3" : "#6c6962";
+    const line = dark ? "rgba(255,255,255,0.07)" : "rgba(36,32,26,0.06)";
+    const nightBand = dark ? "rgba(167, 139, 250, 0.06)" : "rgba(98, 70, 168, 0.045)";
     return {
       grid: { left: 28, right: 12, top: 14, bottom: 26 },
       tooltip: {
@@ -201,9 +204,9 @@ export const DailyView: React.FC<Props> = ({
           symbolSize: 5,
           showSymbol: false,
           data: arr,
-          lineStyle: { color: accentHex, width: 2.4 },
+          lineStyle: { color: accentHex, width: 2.2 },
           areaStyle: {
-            color: dark ? "rgba(59,130,246,0.16)" : "rgba(29,78,216,0.11)",
+            color: dark ? "rgba(90,162,232,0.14)" : "rgba(46,109,164,0.10)",
           },
           markArea: {
             silent: true,
@@ -216,12 +219,6 @@ export const DailyView: React.FC<Props> = ({
   }, [stats, dark, accentHex]);
 
   const lastSync = formatSyncMinute(data?.last_sync_at);
-  const modelRaw = String(data?.report?.model_used || "");
-  const modelLabel =
-    !modelRaw || modelRaw === "local-deterministic" || modelRaw === "local-empty"
-      ? ""
-      : modelRaw;
-  const hasAiText = Boolean(modelLabel);
   const highlights = stats?.highlights;
   const topTopics: Array<{ name: string; count: number; minutes: number; ratio: number }> = stats?.top_topics || [];
   const topCreators: Array<{ name: string; count: number; minutes: number; author_mid?: number }> = stats?.top_creators || [];
@@ -245,9 +242,10 @@ export const DailyView: React.FC<Props> = ({
   }, [data?.items, catFilter]);
 
   return (
-    <div className="view-stage">
-      <div className="section-header">
-        <div>
+    <BuildContainer className="view-stage">
+      {/* 顶部标题栏：左标题 + 克制无衬线同步时间，右主操作 */}
+      <BuildItem className="section-header">
+        <div className="section-title-group">
           <h1 className="section-title">
             {selectedDate === today
               ? platform === "all"
@@ -256,9 +254,10 @@ export const DailyView: React.FC<Props> = ({
               : `${selectedDate} 回放`}
           </h1>
           {lastSync && (
-            <div className="mono" style={{ fontSize: 12, color: "var(--muted)", marginTop: 4 }}>
-              上次同步 {lastSync}
-            </div>
+            <span className="sync-hint">
+              <span className="sync-hint-dot" />
+              <span>同步于 {lastSync}</span>
+            </span>
           )}
         </div>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
@@ -273,41 +272,33 @@ export const DailyView: React.FC<Props> = ({
                 title="跳转到最近一份已生成的 AI 复盘日期"
                 onClick={() => setSelectedDate(d)}
               >
-                查看 {d} 复盘
+                {d} 复盘
               </button>
             ))}
           <button type="button" className="btn btn-soft" onClick={onOpenAiChat}>
-            <IconChat size={15} /> AI 对话
+            <IconChat size={14} /> AI 对话
           </button>
           <button type="button" className="btn btn-primary" disabled={generating} onClick={handleGenerate}>
-            <IconSpark size={15} />
-            {generating ? "生成中..." : data?.ai_ready ? "生成 AI 总结" : "刷新统计"}
+            <IconSpark size={14} />
+            {generating ? "生成中..." : data?.ai_ready ? "生成复盘" : "刷新统计"}
           </button>
         </div>
-      </div>
+      </BuildItem>
 
-      {/* 14 天日期条 + 迷你热力图 + 展开月历 */}
-      <ContributionDatePicker
-        days={calendarDays}
-        today={today}
-        selectedDate={selectedDate}
-        platform={platform}
-        dark={dark}
-        onSelectDate={(d) => setSelectedDate(d > today ? today : d)}
-      />
-
-      {/* 多样式 Bento 核心看板（环形时间图 + 投入度进度条 + 作息状态卡） */}
+      {/* 核心 3 列 KPI Bento 看板（首屏第一眼呈现，去除多余角标胶囊） */}
       {stats && (
-        <div className="grid-3">
-          {/* Card 1：今日时间环形图 */}
-          <div className="card" style={{ display: "grid", gap: 10 }}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+        <BuildItem className="grid-3">
+          {/* Card 1：时间归属环形图 */}
+          <div className="card" style={{ display: "grid", gap: 12 }}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline" }}>
               <span className="kpi-label">时间归属</span>
-              <span className="pill num">{stats.total_videos} 条记录</span>
+              <span className="num" style={{ fontSize: 12.5, color: "var(--muted)" }}>
+                {stats.total_videos} 条记录
+              </span>
             </div>
             <div style={{ display: "flex", alignItems: "center", gap: 16 }}>
-              <div style={{ position: "relative", width: 118, height: 118, flexShrink: 0 }}>
-                <EChartBox option={donutOption} height={118} />
+              <div style={{ position: "relative", width: 112, height: 112, flexShrink: 0 }}>
+                <EChartBox option={donutOption} height={112} />
                 <div
                   style={{
                     position: "absolute",
@@ -319,41 +310,41 @@ export const DailyView: React.FC<Props> = ({
                   }}
                 >
                   <div>
-                    <div className="num" style={{ fontSize: 18, fontWeight: 600, lineHeight: 1.1 }}>
+                    <div className="num" style={{ fontSize: 20, fontWeight: 600, lineHeight: 1.1 }}>
                       {stats.total_minutes}
                     </div>
-                    <div style={{ fontSize: 10.5, color: "var(--muted)" }}>分钟</div>
+                    <div style={{ fontSize: 11, color: "var(--muted)", marginTop: 2 }}>分钟</div>
                   </div>
                 </div>
               </div>
-              <div style={{ display: "grid", gap: 7, flex: 1, fontSize: 12.5 }}>
+              <div style={{ display: "grid", gap: 8, flex: 1, fontSize: 13 }}>
                 <div style={{ display: "flex", justifyContent: "space-between" }}>
-                  <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+                  <span style={{ display: "inline-flex", alignItems: "center", gap: 6, color: "var(--text-secondary)" }}>
                     <span className="date-pill-dot" style={{ background: "var(--learn)" }} /> 学习
                   </span>
-                  <span className="mono">{stats.learning_minutes} 分</span>
+                  <span className="num">{stats.learning_minutes} 分</span>
                 </div>
                 <div style={{ display: "flex", justifyContent: "space-between" }}>
-                  <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+                  <span style={{ display: "inline-flex", alignItems: "center", gap: 6, color: "var(--text-secondary)" }}>
                     <span className="date-pill-dot" style={{ background: "var(--ent)" }} /> 解压
                   </span>
-                  <span className="mono">{stats.entertainment_minutes} 分</span>
+                  <span className="num">{stats.entertainment_minutes} 分</span>
                 </div>
                 <div style={{ display: "flex", justifyContent: "space-between" }}>
-                  <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+                  <span style={{ display: "inline-flex", alignItems: "center", gap: 6, color: "var(--text-secondary)" }}>
                     <span className="date-pill-dot" style={{ background: "var(--general)" }} /> 日常
                   </span>
-                  <span className="mono">{stats.general_minutes} 分</span>
+                  <span className="num">{stats.general_minutes} 分</span>
                 </div>
               </div>
             </div>
           </div>
 
-          {/* Card 2：观看投入度与专注评分 */}
+          {/* Card 2：观看投入度 */}
           <div className="card" style={{ display: "grid", gap: 12, alignContent: "space-between" }}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline" }}>
               <span className="kpi-label">观看投入度</span>
-              <span className={`pill num ${stats.focus_score >= 65 ? "pill-ok" : "pill-accent"}`}>
+              <span className="num" style={{ fontSize: 12.5, color: stats.focus_score >= 65 ? "var(--ok)" : "var(--accent)" }}>
                 清醒指数 {stats.focus_score}
               </span>
             </div>
@@ -362,25 +353,47 @@ export const DailyView: React.FC<Props> = ({
                 <span className="kpi-value">{stats.learning_ratio}%</span>
                 <span style={{ fontSize: 12.5, color: "var(--muted)" }}>主动学习占比</span>
               </div>
-              <div className="energy-bar" style={{ marginTop: 10 }}>
-                <div style={{ width: `${compPct}%`, background: "var(--ok)" }} />
-                <div style={{ width: `${progPct}%`, background: "var(--accent)" }} />
-                <div style={{ width: `${skimPct}%`, background: "var(--general)" }} />
+              <div className="energy-bar" style={{ marginTop: 12 }}>
+                <motion.div
+                  initial={{ width: 0 }}
+                  animate={{ width: `${compPct}%` }}
+                  transition={{ duration: 0.45, ease: EASE_APPLE }}
+                  style={{ background: "var(--ok)" }}
+                />
+                <motion.div
+                  initial={{ width: 0 }}
+                  animate={{ width: `${progPct}%` }}
+                  transition={{ duration: 0.45, delay: 0.05, ease: EASE_APPLE }}
+                  style={{ background: "var(--accent)" }}
+                />
+                <motion.div
+                  initial={{ width: 0 }}
+                  animate={{ width: `${skimPct}%` }}
+                  transition={{ duration: 0.45, delay: 0.1, ease: EASE_APPLE }}
+                  style={{ background: "var(--general)" }}
+                />
               </div>
             </div>
-            <div className="mono" style={{ display: "flex", justifyContent: "space-between", fontSize: 12, color: "var(--muted)" }}>
+            <div className="meta-dot-row">
               <span>看完 {stats.completed_count}</span>
-              {(stats.viewed_count ?? 0) > 0 && <span>已浏览 {stats.viewed_count}</span>}
+              {(stats.viewed_count ?? 0) > 0 && (
+                <>
+                  <span className="meta-sep">·</span>
+                  <span>已浏览 {stats.viewed_count}</span>
+                </>
+              )}
+              <span className="meta-sep">·</span>
               <span>半程 {stats.in_progress_count + stats.suspected_reset_count}</span>
+              <span className="meta-sep">·</span>
               <span>略过 {stats.skimmed_count}</span>
             </div>
           </div>
 
-          {/* Card 3：活跃高峰与作息 */}
+          {/* Card 3：高峰与作息 */}
           <div className="card" style={{ display: "grid", gap: 12, alignContent: "space-between" }}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline" }}>
               <span className="kpi-label">高峰与作息</span>
-              <span className={`pill ${stats.late_night_videos > 2 ? "pill-warn" : "pill-ok"}`}>
+              <span style={{ fontSize: 12.5, color: stats.late_night_videos > 2 ? "var(--warn)" : "var(--ok)" }}>
                 {stats.late_night_videos > 2 ? "注意早睡" : "作息平稳"}
               </span>
             </div>
@@ -389,31 +402,43 @@ export const DailyView: React.FC<Props> = ({
                 <div className="kpi-value">
                   {stats.peak_hour >= 0 ? `${String(stats.peak_hour).padStart(2, "0")}:00` : "--:--"}
                 </div>
-                <div style={{ fontSize: 12.5, color: "var(--muted)", marginTop: 4 }}>最常打开时段</div>
+                <div style={{ fontSize: 12.5, color: "var(--muted)", marginTop: 4 }}>活跃高峰时段</div>
               </div>
               <div style={{ textAlign: "right" }}>
                 <div className="kpi-value" style={{ fontSize: 24 }}>
-                  {stats.late_night_videos} <span style={{ fontSize: 13, fontWeight: 400 }}>条</span>
+                  {stats.late_night_videos} <span style={{ fontSize: 13, fontWeight: 400, color: "var(--muted)" }}>条</span>
                 </div>
-                <div className="mono" style={{ fontSize: 12, color: "var(--muted)", marginTop: 4 }}>
+                <div className="num" style={{ fontSize: 12.5, color: "var(--muted)", marginTop: 4 }}>
                   深夜 {stats.late_night_minutes} 分钟
                 </div>
               </div>
             </div>
-            <div className="mono" style={{ fontSize: 12, color: "var(--muted)" }}>
-              深夜时段统计窗口：23:00 – 05:00
+            <div className="num" style={{ fontSize: 12.5, color: "var(--muted)" }}>
+              23:00–05:00 计入深夜时段
             </div>
           </div>
-        </div>
+        </BuildItem>
       )}
 
+      {/* 复合日期条 + 热力图 + 近 3 周柱状分布 */}
+      <BuildItem>
+        <ContributionDatePicker
+          days={calendarDays}
+          today={today}
+          selectedDate={selectedDate}
+          platform={platform}
+          dark={dark}
+          onSelectDate={(d) => setSelectedDate(d > today ? today : d)}
+        />
+      </BuildItem>
+
       {data && data.items.length === 0 ? (
-        <div className="card empty-state">
+        <BuildItem className="card empty-state">
           <div style={{ fontSize: 16, fontWeight: 600, color: "var(--text)" }}>
             {selectedDate} 暂无{PLATFORM_META[platform].short === "全部" ? "" : PLATFORM_META[platform].short}观看记录
           </div>
           <p style={{ maxWidth: 440 }}>
-            可点击上方日期切换往期，或前往设置绑定 B站账号、无感同步本机抖音/油管记录。
+            可点击上方日期切换往期，或前往设置绑定 B站账号、同步本机抖音或油管记录。
           </p>
           <button
             type="button"
@@ -422,159 +447,166 @@ export const DailyView: React.FC<Props> = ({
           >
             前往账号与同步设置
           </button>
-        </div>
+        </BuildItem>
       ) : (
-        <div className="grid-12">
-          {/* AI 已生成的每日复盘卡片（默认展开，位置醒目） */}
-          {hasAiText && (
-            <div ref={aiDigestRef} className="card card-focus" style={{ gridColumn: "span 12", display: "grid", gap: 14 }}>
-              <div className="card-head" style={{ marginBottom: 0 }}>
-                <div className="card-title">
-                  <IconSpark size={15} /> AI 每日复盘
-                </div>
-                <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
-                  <span className="pill pill-accent">{modelLabel}</span>
-                  {(data?.report?.tokens_used ?? 0) > 0 && (
-                    <span className="pill mono">{data?.report?.tokens_used} tokens</span>
-                  )}
-                  <button type="button" className="btn btn-sm" onClick={() => setShowFullAi((v) => !v)}>
-                    {showFullAi ? "收起正文" : "展开全文"}
-                  </button>
-                </div>
-              </div>
-
-              {data?.report?.ai_structured?.headline && (
-                <div className="card-subtle" style={{ borderLeft: "3px solid var(--accent)", fontSize: 15, fontWeight: 500 }}>
-                  {data.report.ai_structured.headline}
-                </div>
-              )}
-
-              {Array.isArray(data?.report?.ai_structured?.learned_points) &&
-                data.report.ai_structured.learned_points.length > 0 && (
-                  <div style={{ display: "grid", gap: 6 }}>
-                    <div className="kpi-label">关键收获</div>
-                    <ul style={{ paddingLeft: 18, display: "grid", gap: 5, fontSize: 13.5, color: "var(--text-secondary)" }}>
-                      {data.report.ai_structured.learned_points.map((pt: string, idx: number) => (
-                        <li key={idx}>{pt}</li>
-                      ))}
-                    </ul>
-                  </div>
-                )}
-
-              {(data?.report?.ai_structured?.entertainment_note ||
-                data?.report?.ai_structured?.anti_dust_suggestion) && (
-                <div className="grid-2" style={{ gap: 12 }}>
-                  {data.report.ai_structured.entertainment_note && (
-                    <div className="card-subtle" style={{ fontSize: 13, color: "var(--text-secondary)" }}>
-                      <div className="kpi-label" style={{ marginBottom: 4 }}>娱乐节奏</div>
-                      {data.report.ai_structured.entertainment_note}
-                    </div>
-                  )}
-                  {data.report.ai_structured.anti_dust_suggestion && (
-                    <div className="card-subtle" style={{ fontSize: 13, color: "var(--text-secondary)" }}>
-                      <div className="kpi-label" style={{ marginBottom: 4 }}>建议收尾</div>
-                      {data.report.ai_structured.anti_dust_suggestion}
-                    </div>
-                  )}
-                </div>
-              )}
-
-              {showFullAi && data?.report?.ai_markdown && (
-                <div className="card-subtle">
-                  <MarkdownBlock content={data.report.ai_markdown} />
-                </div>
-              )}
-            </div>
-          )}
-
-          {/* 左栏：结构化清晰卡片式总结 */}
+        <BuildItem className="grid-12">
+          {/* 左栏：合并 AI 复盘与结构概览为同一张卡片，杜绝堆叠重复 */}
           <div className="card span-7" style={{ display: "grid", gap: 16, alignContent: "start" }}>
             <div className="card-head" style={{ marginBottom: 0 }}>
               <div className="card-title">
-                <IconSpark size={15} /> 今日概览
+                <IconSpark size={15} /> {insightTab === "ai" && hasAiText ? "AI 每日复盘" : "今日概览"}
               </div>
-              <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
-                {hasAiText && <span className="pill">{modelLabel}</span>}
-                {(data?.report?.tokens_used ?? 0) > 0 && (
-                  <span className="pill mono">{data?.report?.tokens_used} tokens</span>
+              <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+                {hasAiText && (
+                  <GlassTabs
+                    value={insightTab}
+                    onChange={(k) => setInsightTab(k as "ai" | "overview")}
+                    ariaLabel="概览与复盘切换"
+                    items={[
+                      { key: "ai", label: "AI 复盘" },
+                      { key: "overview", label: "结构概览" },
+                    ]}
+                  />
+                )}
+                {hasAiText && (
+                  <span className="num" style={{ fontSize: 12, color: "var(--muted)" }}>
+                    {modelLabel}
+                    {(data?.report?.tokens_used ?? 0) > 0 ? ` · ${data.report.tokens_used} tokens` : ""}
+                  </span>
                 )}
               </div>
             </div>
 
-            {highlights && (
-              <div style={{ display: "grid", gap: 14 }}>
-                <div
-                  className="card-subtle"
-                  style={{ borderLeft: "3px solid var(--accent)", fontSize: 14.5, fontWeight: 500 }}
-                >
-                  {highlights.headline}
-                </div>
-
-                {highlights.learning_picks?.length > 0 && (
-                  <div style={{ display: "grid", gap: 8 }}>
-                    <div className="kpi-label">重点输入</div>
-                    {highlights.learning_picks.map((lp: any) => (
-                      <a
-                        key={lp.item_key}
-                        href={lp.url}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="card-subtle"
-                        style={{
-                          display: "flex",
-                          justifyContent: "space-between",
-                          alignItems: "center",
-                          gap: 12,
-                          padding: "10px 14px",
-                        }}
-                      >
-                        <div style={{ minWidth: 0 }}>
-                          <div style={{ fontWeight: 500, fontSize: 13.5, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                            {lp.title}
-                          </div>
-                          <div style={{ fontSize: 12, color: "var(--muted)" }}>
-                            {lp.author} · 约 {lp.minutes} 分钟
-                          </div>
+            <div className="sub-stage-wrap">
+              <AnimatePresence mode="popLayout" initial={false}>
+                {insightTab === "ai" && hasAiText ? (
+                  <MotionStage key="insight-ai" direction={-1}>
+                    <div style={{ display: "grid", gap: 12 }}>
+                      {data?.report?.ai_structured?.headline && (
+                        <div className="card-subtle" style={{ borderLeft: "3px solid var(--accent)", fontSize: 14.5, fontWeight: 500 }}>
+                          {data.report.ai_structured.headline}
                         </div>
-                        <IconExternal size={13} />
-                      </a>
-                    ))}
-                  </div>
-                )}
+                      )}
 
-                {highlights.half_picks?.length > 0 && (
-                  <div style={{ display: "grid", gap: 8 }}>
-                    <div className="kpi-label">待续看长视频</div>
-                    {highlights.half_picks.map((hp: any) => (
-                      <a
-                        key={hp.item_key}
-                        href={hp.url}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="card-subtle"
-                        style={{
-                          display: "flex",
-                          justifyContent: "space-between",
-                          alignItems: "center",
-                          gap: 12,
-                          padding: "10px 14px",
-                        }}
-                      >
-                        <span style={{ fontSize: 13, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                          {hp.title}
-                        </span>
-                        <span className="pill pill-accent mono">看到 {hp.pct}%</span>
-                      </a>
-                    ))}
-                  </div>
-                )}
+                      {Array.isArray(data?.report?.ai_structured?.learned_points) &&
+                        data.report.ai_structured.learned_points.length > 0 && (
+                          <div style={{ display: "grid", gap: 6 }}>
+                            <div className="kpi-label">关键收获</div>
+                            <ul style={{ paddingLeft: 18, display: "grid", gap: 5, fontSize: 13.5, color: "var(--text-secondary)" }}>
+                              {data.report.ai_structured.learned_points.map((pt: string, idx: number) => (
+                                <li key={idx}>{pt}</li>
+                              ))}
+                            </ul>
+                          </div>
+                        )}
 
-                <div style={{ fontSize: 13, color: "var(--muted)" }}>{highlights.reflection}</div>
-              </div>
-            )}
+                      {(data?.report?.ai_structured?.entertainment_note ||
+                        data?.report?.ai_structured?.anti_dust_suggestion) && (
+                        <div className="grid-2" style={{ gap: 12 }}>
+                          {data.report.ai_structured.entertainment_note && (
+                            <div className="card-subtle" style={{ fontSize: 13, color: "var(--text-secondary)" }}>
+                              <div className="kpi-label" style={{ marginBottom: 4 }}>娱乐节奏</div>
+                              {data.report.ai_structured.entertainment_note}
+                            </div>
+                          )}
+                          {data.report.ai_structured.anti_dust_suggestion && (
+                            <div className="card-subtle" style={{ fontSize: 13, color: "var(--text-secondary)" }}>
+                              <div className="kpi-label" style={{ marginBottom: 4 }}>建议收尾</div>
+                              {data.report.ai_structured.anti_dust_suggestion}
+                            </div>
+                          )}
+                        </div>
+                      )}
+
+                      {data?.report?.ai_markdown && (
+                        <div className="card-subtle">
+                          <MarkdownBlock content={data.report.ai_markdown} />
+                        </div>
+                      )}
+                    </div>
+                  </MotionStage>
+                ) : (
+                  <MotionStage key="insight-overview" direction={1}>
+                    {highlights && (
+                      <div style={{ display: "grid", gap: 14 }}>
+                        <div
+                          className="card-subtle"
+                          style={{ borderLeft: "3px solid var(--accent)", fontSize: 14.5, fontWeight: 500 }}
+                        >
+                          {highlights.headline}
+                        </div>
+
+                        {highlights.learning_picks?.length > 0 && (
+                          <div style={{ display: "grid", gap: 8 }}>
+                            <div className="kpi-label">重点输入</div>
+                            {highlights.learning_picks.map((lp: any) => (
+                              <a
+                                key={lp.item_key}
+                                href={lp.url}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="card-subtle"
+                                style={{
+                                  display: "flex",
+                                  justifyContent: "space-between",
+                                  alignItems: "center",
+                                  gap: 12,
+                                  padding: "10px 14px",
+                                }}
+                              >
+                                <div style={{ minWidth: 0 }}>
+                                  <div style={{ fontWeight: 500, fontSize: 13.5, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                                    {lp.title}
+                                  </div>
+                                  <div className="num" style={{ fontSize: 12, color: "var(--muted)" }}>
+                                    {lp.author} · 约 {lp.minutes} 分钟
+                                  </div>
+                                </div>
+                                <IconExternal size={13} />
+                              </a>
+                            ))}
+                          </div>
+                        )}
+
+                        {highlights.half_picks?.length > 0 && (
+                          <div style={{ display: "grid", gap: 8 }}>
+                            <div className="kpi-label">待续看长视频</div>
+                            {highlights.half_picks.map((hp: any) => (
+                              <a
+                                key={hp.item_key}
+                                href={hp.url}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="card-subtle"
+                                style={{
+                                  display: "flex",
+                                  justifyContent: "space-between",
+                                  alignItems: "center",
+                                  gap: 12,
+                                  padding: "10px 14px",
+                                }}
+                              >
+                                <span style={{ fontSize: 13, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                                  {hp.title}
+                                </span>
+                                <span className="num" style={{ fontSize: 12.5, color: "var(--accent)", whiteSpace: "nowrap" }}>
+                                  看到 {hp.pct}%
+                                </span>
+                              </a>
+                            ))}
+                          </div>
+                        )}
+
+                        <div style={{ fontSize: 13, color: "var(--muted)" }}>{highlights.reflection}</div>
+                      </div>
+                    )}
+                  </MotionStage>
+                )}
+              </AnimatePresence>
+            </div>
           </div>
 
-          {/* 右栏：24h 曲线 + 自然主题分布条 + 今日常看创作者 */}
+          {/* 右栏：24h 曲线 + 弹性生长主题分布条 + 创作者 */}
           <div className="card span-5" style={{ display: "grid", gap: 16, alignContent: "start" }}>
             <div className="card-head" style={{ marginBottom: 0 }}>
               <div className="card-title">24 小时节律</div>
@@ -583,18 +615,23 @@ export const DailyView: React.FC<Props> = ({
             <EChartBox option={hourlyOption} height={185} />
 
             {topTopics.length > 0 && (
-              <div style={{ display: "grid", gap: 9 }}>
+              <div style={{ display: "grid", gap: 10 }}>
                 <div className="kpi-label">内容主题分布</div>
-                {topTopics.slice(0, 5).map((tp) => (
+                {topTopics.slice(0, 5).map((tp, idx) => (
                   <div key={tp.name} className="topic-row">
                     <span style={{ fontWeight: 500, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                       {tp.name}
                     </span>
                     <div className="topic-bar-bg">
-                      <div className="topic-bar-fill" style={{ width: `${Math.max(6, tp.ratio)}%` }} />
+                      <motion.div
+                        className="topic-bar-fill"
+                        initial={{ scaleX: 0 }}
+                        animate={{ scaleX: Math.max(0.06, tp.ratio / 100) }}
+                        transition={{ duration: 0.45, delay: idx * 0.04, ease: EASE_APPLE }}
+                      />
                     </div>
-                    <span className="mono" style={{ fontSize: 12, color: "var(--muted)", textAlign: "right" }}>
-                      {tp.minutes}分
+                    <span className="num" style={{ fontSize: 12.5, color: "var(--muted)", textAlign: "right" }}>
+                      {tp.minutes} 分
                     </span>
                   </div>
                 ))}
@@ -602,13 +639,16 @@ export const DailyView: React.FC<Props> = ({
             )}
 
             {topCreators.length > 0 && (
-              <div style={{ display: "grid", gap: 8, paddingTop: 6, borderTop: "1px solid var(--line)" }}>
+              <div style={{ display: "grid", gap: 8, paddingTop: 10, borderTop: "1px solid var(--line)" }}>
                 <div className="kpi-label">今日常看创作者</div>
-                <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
-                  {topCreators.map((c) => (
-                    <span key={c.name} className="pill num">
-                      {c.name} · {c.count}条
-                    </span>
+                <div className="meta-dot-row">
+                  {topCreators.map((c, idx) => (
+                    <React.Fragment key={c.name}>
+                      {idx > 0 && <span className="meta-sep">·</span>}
+                      <span style={{ color: "var(--text-secondary)" }}>
+                        {c.name} <span style={{ color: "var(--muted)" }}>({c.count})</span>
+                      </span>
+                    </React.Fragment>
                   ))}
                 </div>
               </div>
@@ -618,7 +658,7 @@ export const DailyView: React.FC<Props> = ({
           {/* 下方全宽视频卡片清单 */}
           <div className="card" style={{ gridColumn: "span 12" }}>
             <div className="card-head">
-              <div className="card-title">观看明细（{filteredItems.length} 条）</div>
+              <div className="card-title num">观看明细（{filteredItems.length}）</div>
               <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
                 <GlassTabs
                   value={catFilter}
@@ -648,8 +688,8 @@ export const DailyView: React.FC<Props> = ({
               ))}
             </div>
           </div>
-        </div>
+        </BuildItem>
       )}
-    </div>
+    </BuildContainer>
   );
 };

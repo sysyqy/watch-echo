@@ -5,6 +5,7 @@ import type * as echarts from "echarts";
 import { CalendarDay, platformAccent, PlatformKey } from "../api";
 import { EChartBox } from "./Charts";
 import { IconCalendar, IconChevronLeft, IconChevronRight } from "./Icons";
+import { ExpandCollapse } from "./Motion";
 
 interface Props {
   days: CalendarDay[];
@@ -200,11 +201,11 @@ export const ContributionDatePicker: React.FC<Props> = ({
   const hHeight = hTop + 7 * (hCell + hGap);
 
   return (
-    <div className="card" style={{ padding: "18px 22px", display: "grid", gap: 14 }}>
+    <div className="card" style={{ padding: "20px 24px", display: "grid", gap: 16 }}>
       <div className="contrib-header">
         <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
           <span style={{ fontWeight: 600, fontSize: 15 }}>近期足迹</span>
-          <span className="pill pill-accent mono">{selectedDate === today ? "今天" : selectedDate}</span>
+          <span className="pill pill-accent num">{selectedDate === today ? "今天" : selectedDate}</span>
         </div>
 
         <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
@@ -253,7 +254,7 @@ export const ContributionDatePicker: React.FC<Props> = ({
               title={`${item.date} · 观看 ${item.count} 条 · ${item.minutes} 分钟`}
             >
               <span style={{ fontSize: 11, color: isSel ? "var(--accent)" : "var(--muted)" }}>{item.wk}</span>
-              <span className="mono" style={{ fontSize: 12.5, fontWeight: isSel ? 600 : 500 }}>
+              <span className="num" style={{ fontSize: 12.5, fontWeight: isSel ? 600 : 500 }}>
                 {item.mmdd}
               </span>
               <span className="date-pill-dot" style={{ background: fillFor(item.count) }} />
@@ -306,17 +307,17 @@ export const ContributionDatePicker: React.FC<Props> = ({
               );
             })}
           </svg>
-          <div className="mono" style={{ fontSize: 12, color: "var(--muted)" }}>
+          <div className="num" style={{ fontSize: 12.5, color: "var(--muted)" }}>
             {activeInfo
-              ? `${activeInfo.date} 观看 ${activeInfo.count} 条，约 ${activeInfo.minutes} 分钟（学习 ${activeInfo.learning_minutes} 分钟）`
+              ? `${activeInfo.date} · 观看 ${activeInfo.count} 条 · 约 ${activeInfo.minutes} 分钟（学习 ${activeInfo.learning_minutes} 分钟）`
               : `${selectedDate} 暂无记录`}
           </div>
         </div>
 
-        <div className="card-subtle" style={{ padding: "10px 12px", display: "grid", gap: 4 }}>
+        <div className="card-subtle" style={{ padding: "12px 14px", display: "grid", gap: 4 }}>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 12 }}>
             <span style={{ color: "var(--muted)", fontWeight: 500 }}>近 3 周日活跃分布</span>
-            <span className="mono" style={{ color: "var(--accent)", fontSize: 11.5 }}>
+            <span className="num" style={{ color: "var(--accent)", fontSize: 12 }}>
               {selectedDate.slice(5)}
             </span>
           </div>
@@ -324,10 +325,10 @@ export const ContributionDatePicker: React.FC<Props> = ({
         </div>
       </div>
 
-      {showMonthCal && (
-        <div className="card-subtle sub-stage" style={{ display: "grid", gap: 10 }}>
+      <ExpandCollapse open={showMonthCal}>
+        <div className="card-subtle" style={{ display: "grid", gap: 10 }}>
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-            <strong className="mono" style={{ fontSize: 13.5 }}>
+            <strong className="num" style={{ fontSize: 13.5 }}>
               {calYear} 年 {String(calMonth).padStart(2, "0")} 月
             </strong>
             <div style={{ display: "flex", gap: 6 }}>
@@ -367,7 +368,7 @@ export const ContributionDatePicker: React.FC<Props> = ({
                     setWindowEnd(cell.date > today ? today : cell.date);
                   }}
                 >
-                  <span className="mono" style={{ fontWeight: isSel ? 600 : 500 }}>
+                  <span className="num" style={{ fontWeight: isSel ? 600 : 500 }}>
                     {cell.day}
                   </span>
                   <span className="date-pill-dot" style={{ width: 5, height: 5, background: fillFor(hit?.count || 0) }} />
@@ -376,7 +377,7 @@ export const ContributionDatePicker: React.FC<Props> = ({
             })}
           </div>
         </div>
-      )}
+      </ExpandCollapse>
     </div>
   );
 };

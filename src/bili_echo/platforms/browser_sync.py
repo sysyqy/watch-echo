@@ -26,23 +26,34 @@ def _chrome_ts_to_unix(chrome_us: int) -> int:
 
 
 def _discover_browser_history_dbs() -> list[tuple[str, Path]]:
-    """探测本机 Edge 与 Chrome 常见配置目录的 History SQLite 文件（只读）。"""
+    """探测本机 Edge / Chrome / Brave / Vivaldi / Opera 常见配置目录的 History SQLite 文件（只读）。"""
     local_app = Path(os.environ.get("LOCALAPPDATA", ""))
+    roaming_app = Path(os.environ.get("APPDATA", ""))
     candidates: list[tuple[str, Path]] = []
-    if not local_app.exists():
-        return candidates
 
-    roots = [
+    chromium_roots = [
         ("Edge", local_app / "Microsoft" / "Edge" / "User Data"),
         ("Chrome", local_app / "Google" / "Chrome" / "User Data"),
+        ("Brave", local_app / "BraveSoftware" / "Brave-Browser" / "User Data"),
+        ("Vivaldi", local_app / "Vivaldi" / "User Data"),
     ]
-    for browser_name, user_data in roots:
-        if not user_data.exists():
-            continue
-        for profile_dir in [user_data / "Default", *sorted(user_data.glob("Profile *"))]:
-            hist_db = profile_dir / "History"
+    if local_app.exists():
+        for browser_name, user_data in chromium_roots:
+            if not user_data.exists():
+                continue
+            for profile_dir in [user_data / "Default", *sorted(user_data.glob("Profile *"))]:
+                hist_db = profile_dir / "History"
+                if hist_db.is_file():
+                    candidates.append((f"{browser_name} ({profile_dir.name})", hist_db))
+
+    if roaming_app.exists():
+        for opera_name, opera_dir in [
+            ("Opera", roaming_app / "Opera Software" / "Opera Stable"),
+            ("Opera GX", roaming_app / "Opera Software" / "Opera GX Stable"),
+        ]:
+            hist_db = opera_dir / "History"
             if hist_db.is_file():
-                candidates.append((f"{browser_name} ({profile_dir.name})", hist_db))
+                candidates.append((opera_name, hist_db))
     return candidates
 
 
@@ -149,10 +160,10 @@ def parse_browser_history_rows(
 def sync_from_local_browsers(
     platform: str,
     *,
-    days: int = 180,
+    days: int = 365,
     settings: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """从本机 Edge / Chrome History 临时只读副本提取抖音或油管观看历史。"""
+    """从本机 Chromium 系浏览器 History 临时只读副本提取抖音或油管观看历史。"""
     plat = platform.strip().lower()
     if plat not in {"douyin", "youtube"}:
         raise ValueError("仅支持同步 douyin 或 youtube")
@@ -162,14 +173,20 @@ def sync_from_local_browsers(
         return {
             "items": [],
             "browsers_scanned": [],
-            "message": "未在本机检测到 Edge 或 Chrome 浏览器记录目录",
+            "message": "未在本机检测到 Edge / Chrome / Brave / Vivaldi / Opera 浏览器记录目录",
         }
 
     cutoff_unix = int((datetime.now(tz=CN_TZ) - timedelta(days=max(7, days))).timestamp())
     cutoff_chrome = (cutoff_unix + CHROME_EPOCH_OFFSET_SEC) * 1_000_000
 
     like_clauses = (
-        ["url LIKE '%youtube.com/watch%'", "url LIKE '%youtube.com/shorts/%'", "url LIKE '%youtu.be/%'"]
+        [
+            "url LIKE '%youtube.com/watch%'",
+            "url LIKE '%music.youtube.com/watch%'",
+            "url LIKE '%m.youtube.com/watch%'",
+            "url LIKE '%youtube.com/shorts/%'",
+            "url LIKE '%youtu.be/%'",
+        ]
         if plat == "youtube"
         else ["url LIKE '%douyin.com/video/%'", "url LIKE '%douyin.com/note/%'", "url LIKE '%douyin.com/%modal_id=%'"]
     )
@@ -190,7 +207,7 @@ def sync_from_local_browsers(
                 conn = sqlite3.connect(f"file:{tmp_copy}?mode=ro", uri=True)
                 conn.row_factory = sqlite3.Row
                 rows = conn.execute(
-                    f"SELECT url, title, visit_count, last_visit_time FROM urls WHERE {where_sql} ORDER BY last_visit_time DESC LIMIT 1200",
+                    f"SELECT url, title, visit_count, last_visit_time FROM urls WHERE {where_sql} ORDER BY last_visit_time DESC LIMIT 5000",
                     (cutoff_chrome,),
                 ).fetchall()
                 all_rows.extend(dict(r) for r in rows)

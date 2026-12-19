@@ -1,8 +1,10 @@
 /** 快捷液态玻璃悬浮「AI 对话」抽屉：支持持久化会话、思考状态、服务商头像与一键跳全屏对话页。 */
 
 import React, { useEffect, useState } from "react";
+import { AnimatePresence, motion } from "framer-motion";
 import { AiMessageRecord, api, PlatformKey } from "../api";
 import { IconClose, IconExpand, IconRefresh, IconSpark, IconUndo, ProviderAvatar } from "./Icons";
+import { EASE_APPLE, SPRING_BUILD, SPRING_SMOOTH } from "./Motion";
 import { MarkdownBlock } from "./MarkdownBlock";
 
 interface Props {
@@ -84,8 +86,6 @@ export const AiChatDrawer: React.FC<Props> = ({
       .catch(() => setTurns([WELCOME_MSG]));
   }, [open, activeConversationId]);
 
-  if (!open) return null;
-
   const sendMessage = async (textToSend?: string) => {
     const msg = (textToSend ?? input).trim();
     if (!msg || sending) return;
@@ -166,8 +166,27 @@ export const AiChatDrawer: React.FC<Props> = ({
   const visiblePrompts = Array.from({ length: 3 }, (_, i) => PROMPT_POOL[(promptOffset + i) % PROMPT_POOL.length]);
 
   return (
-    <div className="drawer-mask" onClick={onClose}>
-      <aside className="drawer-panel" onClick={(e) => e.stopPropagation()} aria-label="AI 对话">
+    <AnimatePresence>
+      {open && (
+        <motion.div
+          key="chat-mask"
+          className="drawer-mask"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: 0.2, ease: EASE_APPLE }}
+          onClick={onClose}
+        >
+          <motion.aside
+            key="chat-panel"
+            className="drawer-panel"
+            initial={{ x: 32, opacity: 0, scale: 0.985 }}
+            animate={{ x: 0, opacity: 1, scale: 1 }}
+            exit={{ x: 24, opacity: 0, scale: 0.985 }}
+            transition={SPRING_SMOOTH}
+            onClick={(e) => e.stopPropagation()}
+            aria-label="AI 对话"
+          >
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
           <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
             <ProviderAvatar provider={provider} size={26} />
@@ -214,7 +233,13 @@ export const AiChatDrawer: React.FC<Props> = ({
 
         <div className="chat-messages">
           {turns.map((turn, idx) => (
-            <div key={turn.id || idx} className={`chat-turn ${turn.role}`}>
+            <motion.div
+              key={turn.id || idx}
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={SPRING_BUILD}
+              className={`chat-turn ${turn.role}`}
+            >
               {turn.role === "assistant" && <ProviderAvatar provider={provider} size={26} />}
               <div className={`chat-bubble ${turn.role}`}>
                 {turn.role === "assistant" ? <MarkdownBlock content={turn.content} /> : turn.content}
@@ -253,7 +278,7 @@ export const AiChatDrawer: React.FC<Props> = ({
                   </div>
                 )}
               </div>
-            </div>
+            </motion.div>
           ))}
           {sending && (
             <div className="chat-turn assistant">
@@ -307,7 +332,9 @@ export const AiChatDrawer: React.FC<Props> = ({
             {sending ? "思考中" : "发送"}
           </button>
         </div>
-      </aside>
-    </div>
+          </motion.aside>
+        </motion.div>
+      )}
+    </AnimatePresence>
   );
 };

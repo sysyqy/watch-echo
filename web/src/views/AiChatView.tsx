@@ -1,9 +1,11 @@
 /** 独立「AI 对话」全屏视图：持久化会话列表、服务商头像、思考气泡、完整可换批推荐词与实时修改回执。 */
 
 import React, { useEffect, useRef, useState } from "react";
+import { motion } from "framer-motion";
 import { AiConversationSummary, AiMessageRecord, api, formatSyncMinute, PlatformKey, PLATFORM_META } from "../api";
 import { IconPlus, IconRefresh, IconSpark, IconTrash, IconUndo, ProviderAvatar } from "../components/Icons";
 import { MarkdownBlock } from "../components/MarkdownBlock";
+import { BuildContainer, BuildItem, SPRING_BUILD } from "../components/Motion";
 
 interface Props {
   platform: PlatformKey;
@@ -203,9 +205,9 @@ export const AiChatView: React.FC<Props> = ({
   const visiblePrompts = Array.from({ length: 4 }, (_, i) => PROMPT_POOL[(promptOffset + i) % PROMPT_POOL.length]);
 
   return (
-    <div className="view-stage">
-      <div className="section-header">
-        <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+    <BuildContainer className="view-stage">
+      <BuildItem className="section-header">
+        <div className="section-title-group">
           <h1 className="section-title">AI 对话</h1>
           <span className="pill pill-accent">{PLATFORM_META[platform].label}范围</span>
         </div>
@@ -217,9 +219,9 @@ export const AiChatView: React.FC<Props> = ({
             <IconPlus size={14} /> 新建对话
           </button>
         </div>
-      </div>
+      </BuildItem>
 
-      <div className={`chat-layout ${sidebarOpen ? "" : "collapsed"}`}>
+      <BuildItem className={`chat-layout ${sidebarOpen ? "" : "collapsed"}`}>
         {sidebarOpen && (
           <aside className="card chat-sidebar">
             <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 4 }}>
@@ -247,7 +249,7 @@ export const AiChatView: React.FC<Props> = ({
                     >
                       <div style={{ minWidth: 0, flex: 1 }}>
                         <div className="chat-conv-title">{c.title}</div>
-                        <div className="mono" style={{ fontSize: 11, color: "var(--muted)", marginTop: 2 }}>
+                        <div className="num" style={{ fontSize: 11.5, color: "var(--muted)", marginTop: 2 }}>
                           {formatSyncMinute(c.updated_at)}
                         </div>
                       </div>
@@ -285,7 +287,13 @@ export const AiChatView: React.FC<Props> = ({
 
           <div className="chat-messages">
             {messages.map((turn, idx) => (
-              <div key={turn.id || idx} className={`chat-turn ${turn.role}`}>
+              <motion.div
+                key={turn.id || idx}
+                initial={{ opacity: 0, y: 8 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={SPRING_BUILD}
+                className={`chat-turn ${turn.role}`}
+              >
                 {turn.role === "assistant" ? (
                   <ProviderAvatar provider={provider} size={30} />
                 ) : (
@@ -330,7 +338,7 @@ export const AiChatView: React.FC<Props> = ({
                     </div>
                   )}
                 </div>
-              </div>
+              </motion.div>
             ))}
 
             {sending && (
@@ -399,7 +407,7 @@ export const AiChatView: React.FC<Props> = ({
             </div>
           </div>
         </section>
-      </div>
-    </div>
+      </BuildItem>
+    </BuildContainer>
   );
 };

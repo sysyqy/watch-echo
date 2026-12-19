@@ -1,7 +1,9 @@
-/** 苹果液态玻璃昼夜切换开关（与顶栏统一玻璃折射语言 + Q 弹位移反馈）。 */
+/** 统一陶感轻玻璃昼夜切换开关：framer-motion 物理弹簧驱动滑块与图标弹性缩放。 */
 
 import React from "react";
+import { motion } from "framer-motion";
 import { IconMoon, IconSun } from "./Icons";
+import { SPRING_SNAPPY } from "./Motion";
 
 interface Props {
   dark: boolean;
@@ -10,8 +12,9 @@ interface Props {
 
 export const ThemeToggle: React.FC<Props> = ({ dark, onToggle }) => {
   return (
-    <button
+    <motion.button
       type="button"
+      whileTap={{ scale: 0.95 }}
       className={`theme-toggle ${dark ? "is-dark" : "is-light"}`}
       onClick={onToggle}
       role="switch"
@@ -19,13 +22,26 @@ export const ThemeToggle: React.FC<Props> = ({ dark, onToggle }) => {
       aria-label={dark ? "切换到浅色模式" : "切换到深色模式"}
       title={dark ? "切换到浅色模式" : "切换到深色模式"}
     >
-      <span className="tt-glass-thumb" aria-hidden="true" />
-      <span className={`tt-side ${!dark ? "active" : ""}`}>
+      <motion.span
+        className="tt-glass-thumb"
+        aria-hidden="true"
+        animate={{ x: dark ? 30 : 0 }}
+        transition={SPRING_SNAPPY}
+      />
+      <motion.span
+        className={`tt-side ${!dark ? "active" : ""}`}
+        animate={{ scale: !dark ? 1.06 : 0.92, rotate: !dark ? 0 : -18 }}
+        transition={SPRING_SNAPPY}
+      >
         <IconSun size={14} />
-      </span>
-      <span className={`tt-side ${dark ? "active" : ""}`}>
+      </motion.span>
+      <motion.span
+        className={`tt-side ${dark ? "active" : ""}`}
+        animate={{ scale: dark ? 1.06 : 0.92, rotate: dark ? 0 : 18 }}
+        transition={SPRING_SNAPPY}
+      >
         <IconMoon size={14} />
-      </span>
-    </button>
+      </motion.span>
+    </motion.button>
   );
 };

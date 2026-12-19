@@ -6,6 +6,7 @@ import { api, coverSrc, formatDateTimeFull, platformAccent, platformLabel, Platf
 import { EChartBox, YearHeatmap } from "../components/Charts";
 import { GlassTabs } from "../components/GlassTabs";
 import { IconDownload, IconExternal, IconRepeat } from "../components/Icons";
+import { BuildContainer, BuildItem } from "../components/Motion";
 import { getCache, setCache } from "../store/cache";
 
 interface Props {
@@ -152,8 +153,8 @@ export const AnnualView: React.FC<Props> = ({ platform, availableYears, defaultY
   const dataRange = annual?.data_range;
 
   return (
-    <div className="view-stage">
-      <div className="section-header">
+    <BuildContainer className="view-stage">
+      <BuildItem className="section-header">
         <h1 className="section-title">
           {year} {PLATFORM_META[platform].brand}年报
         </h1>
@@ -164,64 +165,75 @@ export const AnnualView: React.FC<Props> = ({ platform, availableYears, defaultY
             ariaLabel="选择年份"
             items={yearChoices.map((y) => ({
               key: String(y),
-              label: <span className="mono">{y} 年</span>,
+              label: <span className="num">{y} 年</span>,
             }))}
           />
           <a href={`/api/annual/${year}/export-html?platform=${platform}&download=true`} className="btn btn-primary">
             <IconDownload size={14} /> 导出离线年报
           </a>
         </div>
-      </div>
+      </BuildItem>
 
       {!s ? (
-        <div className="card empty-state">正在汇总 {year} 年度报告...</div>
+        <BuildItem className="card empty-state">正在汇总 {year} 年度报告...</BuildItem>
       ) : s.total_videos === 0 ? (
-        <div className="card empty-state">
+        <BuildItem className="card empty-state">
           <div style={{ fontWeight: 600, color: "var(--text)" }}>{year} 年暂无本地归档记录</div>
           <p>请先在状态板绑定账号并同步，或导入抖音 / 油管历史档案。</p>
-        </div>
+        </BuildItem>
       ) : (
         <>
-          {/* 醒目年度画像 Hero 卡（适合截图分享） */}
-          <section className="annual-hero">
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 16, flexWrap: "wrap" }}>
+          {/* 醒目年度画像 Hero 卡（去除胶囊堆砌，改为清爽画像标签 + 水平数据条） */}
+          <BuildItem>
+            <section className="annual-hero">
               <div style={{ display: "grid", gap: 10 }}>
-                <div className="mono" style={{ fontSize: 12, color: "var(--accent)", fontWeight: 600, letterSpacing: "0.06em" }}>
+                <div className="num" style={{ fontSize: 12.5, color: "var(--accent)", fontWeight: 600, letterSpacing: "0.04em" }}>
                   {year} 年度报告
                 </div>
-                <div style={{ fontSize: 28, fontWeight: 700, letterSpacing: "-0.025em", lineHeight: 1.25 }}>
+                <div style={{ fontSize: 28, fontWeight: 700, letterSpacing: "-0.025em", lineHeight: 1.28 }}>
                   这一年，你与 {s.total_videos} 个瞬间相遇，共停留 {s.total_hours} 小时
                 </div>
-                <div style={{ display: "flex", flexWrap: "wrap", gap: 10, marginTop: 4 }}>
+                <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginTop: 2 }}>
                   {(s.persona_tags || []).map((t: string) => (
                     <span key={t} className="pill pill-lg pill-accent">
                       {t}
                     </span>
                   ))}
-                  <span className="pill pill-lg num">活跃 {s.active_days} 天</span>
-                  <span className="pill pill-lg num">最长连续 {s.longest_streak} 天</span>
-                  <span className="pill pill-lg num">完播率 {s.completion_rate}%</span>
-                  {dataRange?.first_date && (
-                    <span className="pill pill-lg mono">
-                      {dataRange.first_date} 至 {dataRange.last_date}
-                    </span>
-                  )}
                 </div>
               </div>
-            </div>
 
-            {platform === "all" && (annual.platform_breakdown || []).length > 1 && (
-              <div style={{ display: "flex", flexWrap: "wrap", gap: 10, paddingTop: 6 }}>
-                {annual.platform_breakdown.map((p: any) => (
-                  <span key={p.key} className="pill num" style={{ padding: "5px 12px", fontSize: 12.5 }}>
-                    {p.label} · {p.count} 条（{p.hours}h · {p.ratio}%）
-                  </span>
-                ))}
+              <div className="annual-hero-stats">
+                <span>活跃 {s.active_days} 天</span>
+                <span className="meta-sep">·</span>
+                <span>最长连续 {s.longest_streak} 天</span>
+                <span className="meta-sep">·</span>
+                <span>完播率 {s.completion_rate}%</span>
+                {dataRange?.first_date && (
+                  <>
+                    <span className="meta-sep">·</span>
+                    <span>
+                      {dataRange.first_date} 至 {dataRange.last_date}
+                    </span>
+                  </>
+                )}
               </div>
-            )}
-          </section>
 
-          <div className="grid-4">
+              {platform === "all" && (annual.platform_breakdown || []).length > 1 && (
+                <div className="meta-dot-row">
+                  {annual.platform_breakdown.map((p: any, idx: number) => (
+                    <React.Fragment key={p.key}>
+                      {idx > 0 && <span className="meta-sep">·</span>}
+                      <span>
+                        {p.label} {p.count} 条（{p.hours}h · {p.ratio}%）
+                      </span>
+                    </React.Fragment>
+                  ))}
+                </div>
+              )}
+            </section>
+          </BuildItem>
+
+          <BuildItem className="grid-4">
             <div className="card">
               <div className="kpi-label">年度总观看</div>
               <div className="kpi-value">{s.total_videos}</div>
@@ -248,10 +260,10 @@ export const AnnualView: React.FC<Props> = ({ platform, availableYears, defaultY
                 深夜占比 {s.late_night_ratio}%（{s.late_night_hours}h）
               </div>
             </div>
-          </div>
+          </BuildItem>
 
           {/* 年度灵魂 UP 主（带真实头像与空间跳转） */}
-          <div className="card">
+          <BuildItem className="card">
             <div className="card-head">
               <div className="card-title">年度灵魂创作者</div>
               <span style={{ fontSize: 12, color: "var(--muted)" }}>按累计停留时长排序</span>
@@ -277,7 +289,7 @@ export const AnnualView: React.FC<Props> = ({ platform, availableYears, defaultY
                     </div>
                     <div style={{ minWidth: 0, flex: 1 }}>
                       <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-                        <span className="mono" style={{ fontSize: 12, color: "var(--accent)", fontWeight: 700 }}>
+                        <span className="num" style={{ fontSize: 12, color: "var(--accent)", fontWeight: 700 }}>
                           #{String(idx + 1).padStart(2, "0")}
                         </span>
                         <strong
@@ -301,9 +313,9 @@ export const AnnualView: React.FC<Props> = ({ platform, availableYears, defaultY
                 );
               })}
             </div>
-          </div>
+          </BuildItem>
 
-          <div className="grid-12">
+          <BuildItem className="grid-12">
             <div className="card span-7">
               <div className="card-head">
                 <div className="card-title">月度兴趣漂移（1–12 月）</div>
@@ -317,18 +329,18 @@ export const AnnualView: React.FC<Props> = ({ platform, availableYears, defaultY
               </div>
               <EChartBox option={rhythmOption} height={260} />
             </div>
-          </div>
+          </BuildItem>
 
-          <div className="card">
+          <BuildItem className="card">
             <div className="card-head">
               <div className="card-title">全年活跃热力图</div>
               <span className="pill num">{s.active_days} 个活跃日</span>
             </div>
             <YearHeatmap year={year} data={annual.daily_heatmap || []} dark={dark} accentHex={accentHex} />
-          </div>
+          </BuildItem>
 
           {/* 精神食粮 vs 电子榨菜（大封面 + 观看时间 + 展开/折叠） */}
-          <div className="grid-2">
+          <BuildItem className="grid-2">
             <div className="card">
               <div className="card-head">
                 <div className="card-title">年度精神食粮（学习榜）</div>
@@ -355,7 +367,7 @@ export const AnnualView: React.FC<Props> = ({ platform, availableYears, defaultY
                       <div className="bili-meta" style={{ marginTop: 4 }}>
                         <span>{v.author_name}</span>
                         <span className="num">{v.estimated_min} 分钟</span>
-                        <span className="mono">{v.view_at ? formatDateTimeFull(v.view_at) : v.view_date}</span>
+                        <span className="num">{v.view_at ? formatDateTimeFull(v.view_at) : v.view_date}</span>
                       </div>
                     </div>
                     <IconExternal size={14} />
@@ -391,7 +403,7 @@ export const AnnualView: React.FC<Props> = ({ platform, availableYears, defaultY
                       <div className="bili-meta" style={{ marginTop: 4 }}>
                         <span>{v.author_name}</span>
                         <span className="num">{v.estimated_min} 分钟</span>
-                        <span className="mono">{v.view_at ? formatDateTimeFull(v.view_at) : v.view_date}</span>
+                        <span className="num">{v.view_at ? formatDateTimeFull(v.view_at) : v.view_date}</span>
                       </div>
                     </div>
                     <IconExternal size={14} />
@@ -400,10 +412,10 @@ export const AnnualView: React.FC<Props> = ({ platform, availableYears, defaultY
                 {picklesList.length === 0 && <p style={{ color: "var(--muted)" }}>本年度暂无娱乐类记录。</p>}
               </div>
             </div>
-          </div>
+          </BuildItem>
 
           {/* 多端分布 + 反复回看 + 热门爆款交叉 */}
-          <div className="grid-12">
+          <BuildItem className="grid-12">
             <div className="card span-5" style={{ display: "grid", gap: 14, alignContent: "start" }}>
               <div className="card-head" style={{ marginBottom: 0 }}>
                 <div className="card-title">多端设备分布</div>
@@ -450,7 +462,7 @@ export const AnnualView: React.FC<Props> = ({ platform, availableYears, defaultY
                       </div>
                       <div className="bili-meta" style={{ marginTop: 4 }}>
                         <span>{v.author_name}</span>
-                        <span className="mono">{v.view_at ? formatDateTimeFull(v.view_at) : v.view_date}</span>
+                        <span className="num">{v.view_at ? formatDateTimeFull(v.view_at) : v.view_date}</span>
                       </div>
                     </div>
                     <span className="pill pill-accent num">看过 {v.watch_count} 次</span>
@@ -459,10 +471,10 @@ export const AnnualView: React.FC<Props> = ({ platform, availableYears, defaultY
                 {rewatchList.length === 0 && <p style={{ color: "var(--muted)" }}>暂无重复回看记录（开启定时同步后会自动累计）。</p>}
               </div>
             </div>
-          </div>
+          </BuildItem>
 
           {popularList.length > 0 && (
-            <div className="card">
+            <BuildItem className="card">
               <div className="card-head">
                 <div className="card-title">你追过的热门爆款（与 B站热门榜交叉）</div>
                 <span className="pill pill-accent num">命中 {popularList.length} 条</span>
@@ -487,10 +499,10 @@ export const AnnualView: React.FC<Props> = ({ platform, availableYears, defaultY
                   </a>
                 ))}
               </div>
-            </div>
+            </BuildItem>
           )}
         </>
       )}
-    </div>
+    </BuildContainer>
   );
 };

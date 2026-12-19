@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "watch-echo"
-version = "0.6.0"
+version = "0.7.0"
 description = "回响 (watch-echo) — 本地运行的多平台观看记录归档、笔记整理与年度回顾工具"
 readme = "README.md"
 license = { file = "LICENSE" }

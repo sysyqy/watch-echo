@@ -1,9 +1,9 @@
 {
   "manifest_version": 3,
   "name": "回响同步助手",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "description": "复用浏览器已登录态自动同步油管与抖音观看记录至本地回响（127.0.0.1:18765）",
-  "permissions": ["storage", "alarms", "history"],
+  "permissions": ["storage", "alarms", "history", "cookies"],
   "host_permissions": [
     "http://127.0.0.1:18765/*",
     "http://localhost:18765/*",

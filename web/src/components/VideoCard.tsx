@@ -1,4 +1,4 @@
-/** 升级版大封面视频卡片：完整日期时分、平台标识、清晰区分「当前状态标签」与「操作按钮」，杜绝误认。 */
+/** 降噪大封面视频卡片：单一无衬线元信息行（创作者 · 分区 · 时间 · 设备）与克制语义标签。 */
 
 import React from "react";
 import {
@@ -22,9 +22,9 @@ interface Props {
 }
 
 const KB_BADGE: Record<string, { text: string; tone: string }> = {
-  mastered: { text: "笔记：已掌握", tone: "pill-ok" },
-  review: { text: "笔记：需回看", tone: "pill-warn" },
-  inbox: { text: "笔记：待整理", tone: "pill-accent" },
+  mastered: { text: "已掌握", tone: "pill-ok" },
+  review: { text: "需回看", tone: "pill-warn" },
+  inbox: { text: "待整理", tone: "pill-accent" },
 };
 
 export const VideoCard: React.FC<Props> = ({ item, busyTldr, onTldr, onMarkStatus, extraNote }) => {
@@ -38,7 +38,20 @@ export const VideoCard: React.FC<Props> = ({ item, busyTldr, onTldr, onMarkStatu
   const kbBadge = item.knowledge_status ? KB_BADGE[item.knowledge_status] : null;
   const plat = item.platform || "bilibili";
   const hasSummary = Boolean(item.knowledge_summary);
-  const topicText = item.topic_label || item.tname || item.tag_name || "综合内容";
+  const topicText = item.topic_label || item.tname || item.tag_name || "";
+
+  const metaParts: string[] = [];
+  if (topicText && topicText !== platformLabel(plat)) metaParts.push(topicText);
+  if (item.view_at > 0) metaParts.push(formatDateTimeFull(item.view_at));
+  if (dev) metaParts.push(dev);
+  if (totalPages > 1) metaParts.push(`P${pageNum}/${totalPages}`);
+
+  const inlineNotes: string[] = [];
+  if (item.category_type === "learning") inlineNotes.push("学习");
+  else if (item.category_type === "entertainment") inlineNotes.push("解压");
+  if (item.is_fav) inlineNotes.push("已收藏");
+  if (item.is_coin) inlineNotes.push("已投币");
+  if (hasSummary) inlineNotes.push("已提炼");
 
   return (
     <div className="bili-card">
@@ -57,7 +70,7 @@ export const VideoCard: React.FC<Props> = ({ item, busyTldr, onTldr, onMarkStatu
         />
         <span className="bili-thumb-badge">
           {platformLabel(plat)}
-          {watchCount > 1 ? ` · 看过 ${watchCount} 次` : ""}
+          {watchCount > 1 ? ` · ×${watchCount}` : ""}
         </span>
         {item.duration > 0 && <span className="bili-thumb-dur">{formatDuration(item.duration)}</span>}
         {pct > 0 && (
@@ -72,35 +85,30 @@ export const VideoCard: React.FC<Props> = ({ item, busyTldr, onTldr, onMarkStatu
           {item.title}
         </a>
 
-        <div className="bili-meta">
-          <span style={{ color: "var(--text)", fontWeight: 600 }}>{item.author_name || "未知创作者"}</span>
-          <span>{topicText}</span>
-          {item.view_at > 0 && <span className="mono">{formatDateTimeFull(item.view_at)} 观看</span>}
-          {dev && <span className="pill">{dev}</span>}
-          {totalPages > 1 && (
-            <span className="pill mono">
-              P{pageNum}/{totalPages}
-            </span>
-          )}
+        <div className="meta-dot-row">
+          <span style={{ color: "var(--text)", fontWeight: 500 }}>{item.author_name || "未知创作者"}</span>
+          {metaParts.map((part, idx) => (
+            <React.Fragment key={idx}>
+              <span className="meta-sep">·</span>
+              <span>{part}</span>
+            </React.Fragment>
+          ))}
         </div>
 
-        <div className="bili-meta">
+        <div className="bili-meta" style={{ gap: 8 }}>
           <span className={`pill ${st.tone}`}>{st.text}</span>
-          {item.category_type === "learning" && <span className="pill pill-accent">学习输入</span>}
-          {item.category_type === "entertainment" && <span className="pill">轻松解压</span>}
           {kbBadge && <span className={`pill ${kbBadge.tone}`}>{kbBadge.text}</span>}
-          {hasSummary && <span className="pill">已提炼</span>}
           {watchCount > 1 && (
-            <span className="pill pill-night num">
-              <IconRepeat size={12} /> 二刷 ×{watchCount}
+            <span className="pill pill-night">
+              <IconRepeat size={11} /> 回看 ×{watchCount}
             </span>
           )}
-          {Boolean(item.is_fav) && (
-            <span className="pill">
-              <IconStar size={11} /> 已收藏
+          {inlineNotes.length > 0 && (
+            <span style={{ fontSize: 12, color: "var(--muted)", display: "inline-flex", alignItems: "center", gap: 4 }}>
+              {item.is_fav && <IconStar size={11} />}
+              {inlineNotes.join(" · ")}
             </span>
           )}
-          {Boolean(item.is_coin) && <span className="pill">已投币</span>}
         </div>
 
         {extraNote && <div style={{ fontSize: 12.5, color: "var(--muted)" }}>{extraNote}</div>}
@@ -111,9 +119,9 @@ export const VideoCard: React.FC<Props> = ({ item, busyTldr, onTldr, onMarkStatu
               fontSize: 12.5,
               color: "var(--text-secondary)",
               lineHeight: 1.55,
-              padding: "8px 10px",
+              padding: "8px 12px",
               borderRadius: 10,
-              background: "var(--surface)",
+              background: "var(--thumb-bg)",
               border: "1px solid var(--line)",
             }}
           >
@@ -132,7 +140,7 @@ export const VideoCard: React.FC<Props> = ({ item, busyTldr, onTldr, onMarkStatu
             onClick={() => onTldr(item.item_key)}
           >
             <IconSpark size={13} />
-            {busyTldr ? "提炼中..." : hasSummary ? "重新提炼" : "提炼要点"}
+            {busyTldr ? "提炼中" : hasSummary ? "重新提炼" : "提炼要点"}
           </button>
         )}
         <div style={{ display: "flex", gap: 6, flexWrap: "wrap", justifyContent: "flex-end" }}>
@@ -140,12 +148,12 @@ export const VideoCard: React.FC<Props> = ({ item, busyTldr, onTldr, onMarkStatu
             <>
               {item.knowledge_status !== "mastered" && (
                 <button type="button" className="btn btn-sm btn-ok" onClick={() => onMarkStatus(item.item_key, "mastered")}>
-                  <IconCheck size={12} /> 标为学会
+                  <IconCheck size={12} /> 学会
                 </button>
               )}
               {item.knowledge_status !== "review" && (
                 <button type="button" className="btn btn-sm" onClick={() => onMarkStatus(item.item_key, "review")}>
-                  加入回看
+                  回看
                 </button>
               )}
             </>

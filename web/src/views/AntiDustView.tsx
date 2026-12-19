@@ -1,9 +1,11 @@
 /** 「待看与收藏」视图：细分半截长视频 / 进度 0 待核对 / 稍后再看 / 个人收藏夹明细（支持按收藏夹与关键词筛选预览）。 */
 
 import React, { useEffect, useState } from "react";
+import { AnimatePresence } from "framer-motion";
 import { api, coverSrc, formatDateTimeFull, formatDuration, PlatformKey } from "../api";
 import { GlassTabs } from "../components/GlassTabs";
 import { IconExternal, IconSearch } from "../components/Icons";
+import { BuildContainer, BuildItem, MotionStage } from "../components/Motion";
 import { VideoCard } from "../components/VideoCard";
 import { getCache, invalidateCache, setCache } from "../store/cache";
 
@@ -98,8 +100,8 @@ export const AntiDustView: React.FC<Props> = ({ platform, onNotify, onRefreshBoo
   const list = zoneFilter ? rawList.filter((x: any) => (x.topic_label || x.tname) === zoneFilter) : rawList;
 
   return (
-    <div className="view-stage">
-      <div className="section-header">
+    <BuildContainer className="view-stage">
+      <BuildItem className="section-header">
         <h1 className="section-title">待看与收藏</h1>
         <GlassTabs
           value={tab}
@@ -109,18 +111,20 @@ export const AntiDustView: React.FC<Props> = ({ platform, onNotify, onRefreshBoo
           }}
           ariaLabel="待看与收藏分类"
           items={[
-            { key: "half_watched", label: `没看完的长视频 (${data.half_watched.length})` },
-            { key: "suspected_reset", label: `进度 0 待核对 (${data.suspected_reset.length})` },
+            { key: "half_watched", label: `没看完 (${data.half_watched.length})` },
+            { key: "suspected_reset", label: `进度 0 (${data.suspected_reset.length})` },
             { key: "toview", label: `稍后再看 (${data.toview.length})` },
-            { key: "favorites", label: `个人收藏夹 (${data.fav_folders.length})` },
-            { key: "dusty_favorites", label: `收藏吃灰 (${data.dusty_favorites.length})` },
+            { key: "favorites", label: `收藏夹 (${data.fav_folders.length})` },
+            { key: "dusty_favorites", label: `吃灰 (${data.dusty_favorites.length})` },
           ]}
         />
-      </div>
+      </BuildItem>
 
+      <BuildItem className="sub-stage-wrap">
+        <AnimatePresence mode="popLayout" initial={false}>
       {/* 按个人收藏夹浏览与筛选 */}
       {tab === "favorites" ? (
-        <div className="sub-stage" style={{ display: "grid", gap: 16 }}>
+        <MotionStage key="dust-fav">
           <div className="card" style={{ display: "grid", gap: 14 }}>
             <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
               <button
@@ -177,7 +181,7 @@ export const AntiDustView: React.FC<Props> = ({ platform, onNotify, onRefreshBoo
                       </a>
                       <div className="bili-meta">
                         <span style={{ color: "var(--text)", fontWeight: 600 }}>{fi.author_name || "未知 UP"}</span>
-                        {fi.fav_time > 0 && <span className="mono">收藏于 {formatDateTimeFull(fi.fav_time)}</span>}
+                        {fi.fav_time > 0 && <span className="num">收藏于 {formatDateTimeFull(fi.fav_time)}</span>}
                         <span className="pill pill-accent">{fi.folder_title || "默认收藏夹"}</span>
                       </div>
                       {fi.intro && <div style={{ fontSize: 12.5, color: "var(--muted)" }}>{fi.intro}</div>}
@@ -192,9 +196,10 @@ export const AntiDustView: React.FC<Props> = ({ platform, onNotify, onRefreshBoo
               </div>
             )}
           </div>
-        </div>
+        </MotionStage>
       ) : (
-        <div className="card sub-stage" style={{ display: "grid", gap: 14 }}>
+        <MotionStage key={`dust-${tab}`}>
+        <div className="card" style={{ display: "grid", gap: 14 }}>
           {zones.length > 1 && (
             <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
               <span style={{ fontSize: 12, color: "var(--muted)" }}>按分区筛选：</span>
@@ -240,7 +245,7 @@ export const AntiDustView: React.FC<Props> = ({ platform, onNotify, onRefreshBoo
                       <div className="bili-meta">
                         <span style={{ color: "var(--text)", fontWeight: 600 }}>{tv.author_name || "未知 UP"}</span>
                         <span>{tv.topic_label || tv.tname || "综合内容"}</span>
-                        {tv.add_at > 0 && <span className="mono">加入于 {formatDateTimeFull(tv.add_at)}</span>}
+                        {tv.add_at > 0 && <span className="num">加入于 {formatDateTimeFull(tv.add_at)}</span>}
                       </div>
                     </div>
                     <div className="bili-actions">
@@ -271,7 +276,10 @@ export const AntiDustView: React.FC<Props> = ({ platform, onNotify, onRefreshBoo
             </div>
           )}
         </div>
+        </MotionStage>
       )}
-    </div>
+        </AnimatePresence>
+      </BuildItem>
+    </BuildContainer>
   );
 };
