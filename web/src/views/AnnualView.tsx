@@ -187,7 +187,7 @@ export const AnnualView: React.FC<Props> = ({ platform, availableYears, defaultY
           <BuildItem>
             <section className="annual-hero">
               <div style={{ display: "grid", gap: 10 }}>
-                <div className="num" style={{ fontSize: 12.5, color: "var(--accent)", fontWeight: 600, letterSpacing: "0.04em" }}>
+                <div className="num" style={{ fontSize: 12, color: "var(--accent)", fontWeight: 600, letterSpacing: "0.04em" }}>
                   {year} 年度报告
                 </div>
                 <div style={{ fontSize: 28, fontWeight: 700, letterSpacing: "-0.025em", lineHeight: 1.28 }}>
@@ -294,7 +294,7 @@ export const AnnualView: React.FC<Props> = ({ platform, availableYears, defaultY
                         </span>
                         <strong
                           style={{
-                            fontSize: 14.5,
+                            fontSize: 14,
                             overflow: "hidden",
                             textOverflow: "ellipsis",
                             whiteSpace: "nowrap",
@@ -457,7 +457,7 @@ export const AnnualView: React.FC<Props> = ({ platform, availableYears, defaultY
                       <img src={coverSrc(v.cover, v.item_key)} alt={v.title} loading="lazy" />
                     </div>
                     <div style={{ minWidth: 0 }}>
-                      <div className="bili-title" style={{ fontSize: 13.5, WebkitLineClamp: 1 }}>
+                      <div className="bili-title" style={{ fontSize: 14, WebkitLineClamp: 1 }}>
                         {v.title}
                       </div>
                       <div className="bili-meta" style={{ marginTop: 4 }}>
@@ -487,7 +487,7 @@ export const AnnualView: React.FC<Props> = ({ platform, availableYears, defaultY
                       <img src={coverSrc(v.cover, v.item_key)} alt={v.title} loading="lazy" />
                     </div>
                     <div style={{ minWidth: 0 }}>
-                      <div className="bili-title" style={{ fontSize: 13.5, WebkitLineClamp: 1 }}>
+                      <div className="bili-title" style={{ fontSize: 14, WebkitLineClamp: 1 }}>
                         {v.title}
                       </div>
                       <div className="bili-meta" style={{ marginTop: 4 }}>

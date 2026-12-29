@@ -218,7 +218,6 @@ export const StatusDrawer: React.FC<Props> = ({
                 </h2>
                 {lastSyncTime && (
                   <div className="sync-hint" style={{ marginTop: 2 }}>
-                    <span className="sync-hint-dot" />
                     <span>同步于 {lastSyncTime}</span>
                   </div>
                 )}
@@ -255,7 +254,7 @@ export const StatusDrawer: React.FC<Props> = ({
               <div className="qr-frame" style={{ width: 164, height: 164 }}>
                 {qr && <img src={qr.qr_data_uri} alt="扫码登录" />}
               </div>
-              <div style={{ fontSize: 12.5, color: "var(--accent)" }}>{qrMsg}</div>
+              <div style={{ fontSize: 12, color: "var(--accent)" }}>{qrMsg}</div>
             </div>
           </ExpandCollapse>
           {!qr && qrMsg && <div style={{ fontSize: 12, color: "var(--muted)" }}>{qrMsg}</div>}
@@ -323,17 +322,16 @@ export const StatusDrawer: React.FC<Props> = ({
                     justifyContent: "space-between",
                     padding: "10px 12px",
                     borderRadius: 12,
-                    background: "var(--surface)",
-                    border: "1px solid var(--line)",
+                    background: "var(--thumb-bg)",
                   }}
                 >
                   <div>
-                    <div style={{ fontSize: 11, color: "var(--muted)" }}>可用余额（{b.currency}）</div>
+                    <div style={{ fontSize: 12, color: "var(--muted)" }}>可用余额（{b.currency}）</div>
                     <div className="num" style={{ fontSize: 22, fontWeight: 700 }}>
                       {b.currency === "CNY" ? `¥${b.total_balance}` : `${b.total_balance} ${b.currency}`}
                     </div>
                   </div>
-                  <div className="num" style={{ fontSize: 11, color: "var(--muted)", textAlign: "right" }}>
+                  <div className="num" style={{ fontSize: 12, color: "var(--muted)", textAlign: "right" }}>
                     <div>充值 {b.topped_up_balance}</div>
                     <div>赠送 {b.granted_balance}</div>
                   </div>
@@ -354,7 +352,7 @@ export const StatusDrawer: React.FC<Props> = ({
             <div className="progress-track">
               <div className="progress-fill" style={{ width: `${usedPct}%` }} />
             </div>
-            <div style={{ fontSize: 11, color: "var(--muted)" }} className="num">
+            <div style={{ fontSize: 12, color: "var(--muted)" }} className="num">
               累计 {tokens?.total ?? 0} tokens · {panel?.ai?.model || "未配置"}
             </div>
           </div>
@@ -421,7 +419,7 @@ export const StatusDrawer: React.FC<Props> = ({
           <div style={{ display: "flex", gap: 8 }}>
             <button
               type="button"
-              className="btn btn-primary"
+              className={`btn ${!auth?.logged_in && platform !== "douyin" && platform !== "youtube" ? "" : "btn-primary"}`}
               style={{ flex: 1 }}
               disabled={syncing || (platform === "bilibili" && !auth?.logged_in)}
               onClick={handleSmartSync}

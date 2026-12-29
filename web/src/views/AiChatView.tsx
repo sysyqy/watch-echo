@@ -215,7 +215,7 @@ export const AiChatView: React.FC<Props> = ({
           <button type="button" className="btn btn-sm" onClick={() => setSidebarOpen((v) => !v)}>
             {sidebarOpen ? "收起历史栏" : "展开历史栏"}
           </button>
-          <button type="button" className="btn btn-primary btn-sm" onClick={startNewChat}>
+          <button type="button" className="btn btn-sm" onClick={startNewChat}>
             <IconPlus size={14} /> 新建对话
           </button>
         </div>
@@ -226,13 +226,13 @@ export const AiChatView: React.FC<Props> = ({
           <aside className="card chat-sidebar">
             <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 4 }}>
               <span className="kpi-label">历史会话</span>
-              <span className="mono" style={{ fontSize: 11.5, color: "var(--muted)" }}>
+              <span className="mono" style={{ fontSize: 12, color: "var(--muted)" }}>
                 {conversations.length}
               </span>
             </div>
             <div className="chat-conv-list">
               {conversations.length === 0 ? (
-                <div style={{ fontSize: 12.5, color: "var(--muted)", padding: "12px 6px" }}>
+                <div style={{ fontSize: 12, color: "var(--muted)", padding: "12px 6px" }}>
                   发出第一条提问后，对话会自动保存在这里，刷新页面不丢失。
                 </div>
               ) : (
@@ -249,7 +249,7 @@ export const AiChatView: React.FC<Props> = ({
                     >
                       <div style={{ minWidth: 0, flex: 1 }}>
                         <div className="chat-conv-title">{c.title}</div>
-                        <div className="num" style={{ fontSize: 11.5, color: "var(--muted)", marginTop: 2 }}>
+                        <div className="num" style={{ fontSize: 12, color: "var(--muted)", marginTop: 2 }}>
                           {formatSyncMinute(c.updated_at)}
                         </div>
                       </div>
@@ -275,11 +275,11 @@ export const AiChatView: React.FC<Props> = ({
             <div className="card-subtle" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
               <div>
                 <div style={{ fontSize: 14, fontWeight: 600 }}>尚未配置 AI 密钥</div>
-                <div style={{ fontSize: 12.5, color: "var(--muted)", marginTop: 2 }}>
+                <div style={{ fontSize: 12, color: "var(--muted)", marginTop: 2 }}>
                   支持 DeepSeek、硅基流动、G家/O家/C家及本地 Ollama，密钥仅加密保存在本地硬盘。
                 </div>
               </div>
-              <button type="button" className="btn btn-sm btn-primary" onClick={onGoAiSettings}>
+              <button type="button" className="btn btn-sm btn-soft" onClick={onGoAiSettings}>
                 去配置 API Key
               </button>
             </div>

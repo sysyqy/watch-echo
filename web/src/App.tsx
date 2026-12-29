@@ -109,6 +109,7 @@ export const App: React.FC = () => {
       setStageDir(nextIdx > prevIdx ? 1 : -1);
       prevTabRef.current = nextTab;
       setActiveTab(nextTab);
+      window.scrollTo(0, 0);
     }
   }, []);
 
@@ -261,7 +262,7 @@ export const App: React.FC = () => {
           <div className="nav-center">
             <GlassTabs
               size="md"
-              value={activeTab === "settings" ? "daily" : activeTab}
+              value={activeTab === "settings" ? "" : activeTab}
               hideThumb={activeTab === "settings"}
               onChange={(k) => switchTab(k as TabKey)}
               ariaLabel="主导航"
@@ -311,78 +312,76 @@ export const App: React.FC = () => {
       </div>
 
       <main className="page">
-        <AnimatePresence mode="popLayout" initial={false} custom={stageDir}>
-          <MotionStage key={`${platform}:${activeTab}`} direction={stageDir}>
-            {activeTab === "daily" && (
-              <DailyView
-                key={`daily-${refreshNonce}`}
-                today={bootstrap.today}
-                platform={platform}
-                dark={dark}
-                onNotify={notify}
-                onRefreshBootstrap={loadBootstrap}
-                onGoSettings={goSettings}
-                onOpenAiChat={() => setAiChatOpen(true)}
-              />
-            )}
-            {activeTab === "antidust" && (
-              <AntiDustView
-                key={`dust-${refreshNonce}`}
-                platform={platform}
-                onNotify={notify}
-                onRefreshBootstrap={loadBootstrap}
-              />
-            )}
-            {activeTab === "knowledge" && (
-              <KnowledgeView
-                key={`kb-${refreshNonce}`}
-                platform={platform}
-                onNotify={notify}
-                onRefreshBootstrap={loadBootstrap}
-                onOpenAiChat={() => setAiChatOpen(true)}
-              />
-            )}
-            {activeTab === "annual" && (
-              <AnnualView
-                key={`annual-${refreshNonce}`}
-                platform={platform}
-                availableYears={bootstrap.overview.available_years}
-                defaultYear={defaultYear}
-                dark={dark}
-                onNotify={notify}
-              />
-            )}
-            {activeTab === "chat" && (
-              <AiChatView
-                platform={platform}
-                aiReady={aiReady}
-                provider={bootstrap.ai.provider || "deepseek"}
-                userName={uname}
-                activeConversationId={activeConversationId}
-                onSelectConversation={setActiveConversationId}
-                onNotify={notify}
-                onDataChanged={async () => {
-                  invalidateCache();
-                  await loadBootstrap();
-                  setRefreshNonce((n) => n + 1);
-                }}
-                onGoAiSettings={() => goSettings("ai")}
-              />
-            )}
-            {activeTab === "settings" && (
-              <SettingsView
-                bootstrap={bootstrap}
-                platform={platform}
-                initialSubTab={settingsSubTab}
-                onNotify={notify}
-                onRefreshBootstrap={async () => {
-                  invalidateCache();
-                  await loadBootstrap();
-                }}
-              />
-            )}
-          </MotionStage>
-        </AnimatePresence>
+        <MotionStage key={`${platform}:${activeTab}`} direction={stageDir}>
+          {activeTab === "daily" && (
+            <DailyView
+              key={`daily-${refreshNonce}`}
+              today={bootstrap.today}
+              platform={platform}
+              dark={dark}
+              onNotify={notify}
+              onRefreshBootstrap={loadBootstrap}
+              onGoSettings={goSettings}
+              onOpenAiChat={() => setAiChatOpen(true)}
+            />
+          )}
+          {activeTab === "antidust" && (
+            <AntiDustView
+              key={`dust-${refreshNonce}`}
+              platform={platform}
+              onNotify={notify}
+              onRefreshBootstrap={loadBootstrap}
+            />
+          )}
+          {activeTab === "knowledge" && (
+            <KnowledgeView
+              key={`kb-${refreshNonce}`}
+              platform={platform}
+              onNotify={notify}
+              onRefreshBootstrap={loadBootstrap}
+              onOpenAiChat={() => setAiChatOpen(true)}
+            />
+          )}
+          {activeTab === "annual" && (
+            <AnnualView
+              key={`annual-${refreshNonce}`}
+              platform={platform}
+              availableYears={bootstrap.overview.available_years}
+              defaultYear={defaultYear}
+              dark={dark}
+              onNotify={notify}
+            />
+          )}
+          {activeTab === "chat" && (
+            <AiChatView
+              platform={platform}
+              aiReady={aiReady}
+              provider={bootstrap.ai.provider || "deepseek"}
+              userName={uname}
+              activeConversationId={activeConversationId}
+              onSelectConversation={setActiveConversationId}
+              onNotify={notify}
+              onDataChanged={async () => {
+                invalidateCache();
+                await loadBootstrap();
+                setRefreshNonce((n) => n + 1);
+              }}
+              onGoAiSettings={() => goSettings("ai")}
+            />
+          )}
+          {activeTab === "settings" && (
+            <SettingsView
+              bootstrap={bootstrap}
+              platform={platform}
+              initialSubTab={settingsSubTab}
+              onNotify={notify}
+              onRefreshBootstrap={async () => {
+                invalidateCache();
+                await loadBootstrap();
+              }}
+            />
+          )}
+        </MotionStage>
       </main>
 
       <StatusDrawer

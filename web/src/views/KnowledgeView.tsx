@@ -1,7 +1,6 @@
 /** 「笔记」视图：按状态/分区/关键词筛选、一键导出 NotebookLM/Obsidian 通用 Markdown 笔记与 AI 复盘联动。 */
 
 import React, { useEffect, useState } from "react";
-import { AnimatePresence } from "framer-motion";
 import { api, coverSrc, formatDateTimeFull, KnowledgeItem, platformLabel, PlatformKey, sourceLevelLabel } from "../api";
 import { GlassTabs } from "../components/GlassTabs";
 import { IconChat, IconCheck, IconDownload, IconExternal, IconSearch, IconSpark } from "../components/Icons";
@@ -157,11 +156,10 @@ export const KnowledgeView: React.FC<Props> = ({ platform, onNotify, onRefreshBo
       </BuildItem>
 
       <BuildItem className="sub-stage-wrap">
-        <AnimatePresence mode="popLayout" initial={false}>
       {viewMode === "reflections" ? (
         <MotionStage key="kb-reflections">
           <div className="card" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
-            <span style={{ fontSize: 13.5, color: "var(--muted)" }}>
+            <span style={{ fontSize: 14, color: "var(--muted)" }}>
               通过「AI 对话」整理或保存的复盘反思会自动按分类存储在本地 `data/ai_notes/` 目录。
             </span>
             <button
@@ -193,7 +191,7 @@ export const KnowledgeView: React.FC<Props> = ({ platform, onNotify, onRefreshBo
                     {rf.created_at}
                   </span>
                 </div>
-                <div style={{ fontSize: 13.5, lineHeight: 1.65, color: "var(--text-secondary)", whiteSpace: "pre-wrap" }}>
+                <div style={{ fontSize: 14, lineHeight: 1.65, color: "var(--text-secondary)", whiteSpace: "pre-wrap" }}>
                   {rf.content}
                 </div>
               </div>
@@ -275,7 +273,7 @@ export const KnowledgeView: React.FC<Props> = ({ platform, onNotify, onRefreshBo
                   </a>
 
                   <div style={{ display: "grid", gap: 7, minWidth: 0 }}>
-                    <a href={item.url} target="_blank" rel="noreferrer" className="bili-title" style={{ fontSize: 16 }}>
+                    <a href={item.url} target="_blank" rel="noreferrer" className="bili-title" style={{ fontSize: 15 }}>
                       {item.title}
                     </a>
                     <div className="meta-dot-row">
@@ -333,7 +331,7 @@ export const KnowledgeView: React.FC<Props> = ({ platform, onNotify, onRefreshBo
                   <div className="card-subtle" style={{ display: "grid", gap: 8 }}>
                     <div style={{ fontSize: 13.5 }}>{item.ai_summary}</div>
                     {item.takeaways && item.takeaways.length > 0 && (
-                      <ul style={{ paddingLeft: 18, fontSize: 12.5, color: "var(--muted)", display: "grid", gap: 4 }}>
+                      <ul style={{ paddingLeft: 18, fontSize: 12, color: "var(--muted)", display: "grid", gap: 4 }}>
                         {item.takeaways.map((pt, idx) => (
                           <li key={idx}>{pt}</li>
                         ))}
@@ -393,7 +391,6 @@ export const KnowledgeView: React.FC<Props> = ({ platform, onNotify, onRefreshBo
       )}
         </MotionStage>
       )}
-        </AnimatePresence>
       </BuildItem>
     </BuildContainer>
   );

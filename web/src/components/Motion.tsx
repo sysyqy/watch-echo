@@ -29,19 +29,12 @@ export const EASE_APPLE = [0.22, 1, 0.36, 1] as const;
 const stageVariants = {
   enter: (direction: number) => ({
     opacity: 0,
-    x: direction === 0 ? 0 : direction > 0 ? 18 : -18,
-    scale: 0.996,
+    x: direction === 0 ? 0 : direction > 0 ? 14 : -14,
   }),
   center: {
     opacity: 1,
     x: 0,
-    scale: 1,
   },
-  exit: (direction: number) => ({
-    opacity: 0,
-    x: direction === 0 ? 0 : direction > 0 ? -14 : 14,
-    scale: 0.996,
-  }),
 };
 
 interface MotionStageProps {
@@ -50,25 +43,27 @@ interface MotionStageProps {
   children: React.ReactNode;
 }
 
-/** 页面与子页签方向感知过场容器（配合 AnimatePresence mode="popLayout" 使用）。 */
-export const MotionStage: React.FC<MotionStageProps> = ({ direction = 0, className = "", children }) => (
-  <motion.div
-    custom={direction}
-    variants={stageVariants}
-    initial="enter"
-    animate="center"
-    exit="exit"
-    transition={{
-      x: SPRING_SMOOTH,
-      scale: SPRING_SMOOTH,
-      opacity: { duration: 0.2, ease: EASE_APPLE },
-    }}
-    className={`motion-stage ${className}`.trim()}
-    style={{ width: "100%" }}
-  >
-    {children}
-  </motion.div>
+/** 页面与子页签方向感知过场容器（支持 forwardRef，纯轻位移与淡入避免残余 transform）。 */
+export const MotionStage = React.forwardRef<HTMLDivElement, MotionStageProps>(
+  ({ direction = 0, className = "", children }, ref) => (
+    <motion.div
+      ref={ref}
+      custom={direction}
+      variants={stageVariants}
+      initial="enter"
+      animate="center"
+      transition={{
+        x: { duration: 0.22, ease: EASE_APPLE },
+        opacity: { duration: 0.18, ease: EASE_APPLE },
+      }}
+      className={`motion-stage ${className}`.trim()}
+      style={{ width: "100%" }}
+    >
+      {children}
+    </motion.div>
+  )
 );
+MotionStage.displayName = "MotionStage";
 
 const buildContainerVariants = {
   hidden: {},
@@ -83,14 +78,15 @@ const buildContainerVariants = {
 const buildItemVariants = {
   hidden: {
     opacity: 0,
-    y: 12,
-    scale: 0.988,
+    y: 10,
   },
   show: {
     opacity: 1,
     y: 0,
-    scale: 1,
-    transition: SPRING_BUILD,
+    transition: {
+      duration: 0.24,
+      ease: EASE_APPLE,
+    },
   },
 };
 

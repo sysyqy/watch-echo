@@ -1,7 +1,7 @@
 /** 「今日」Bento 看板：统一温润陶感卡片、无衬线时间戳、合并 AI 复盘与结构概览、交错建构入场动画。 */
 
 import React, { useEffect, useMemo, useState } from "react";
-import { AnimatePresence, motion } from "framer-motion";
+import { motion } from "framer-motion";
 import type * as echarts from "echarts";
 import { api, CalendarDay, formatSyncMinute, HistoryItem, platformAccent, PlatformKey, PLATFORM_META } from "../api";
 import { EChartBox } from "../components/Charts";
@@ -255,7 +255,6 @@ export const DailyView: React.FC<Props> = ({
           </h1>
           {lastSync && (
             <span className="sync-hint">
-              <span className="sync-hint-dot" />
               <span>同步于 {lastSync}</span>
             </span>
           )}
@@ -292,7 +291,7 @@ export const DailyView: React.FC<Props> = ({
           <div className="card" style={{ display: "grid", gap: 12 }}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline" }}>
               <span className="kpi-label">时间归属</span>
-              <span className="num" style={{ fontSize: 12.5, color: "var(--muted)" }}>
+              <span className="num" style={{ fontSize: 12, color: "var(--muted)" }}>
                 {stats.total_videos} 条记录
               </span>
             </div>
@@ -313,7 +312,7 @@ export const DailyView: React.FC<Props> = ({
                     <div className="num" style={{ fontSize: 20, fontWeight: 600, lineHeight: 1.1 }}>
                       {stats.total_minutes}
                     </div>
-                    <div style={{ fontSize: 11, color: "var(--muted)", marginTop: 2 }}>分钟</div>
+                    <div style={{ fontSize: 12, color: "var(--muted)", marginTop: 2 }}>分钟</div>
                   </div>
                 </div>
               </div>
@@ -344,14 +343,14 @@ export const DailyView: React.FC<Props> = ({
           <div className="card" style={{ display: "grid", gap: 12, alignContent: "space-between" }}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline" }}>
               <span className="kpi-label">观看投入度</span>
-              <span className="num" style={{ fontSize: 12.5, color: stats.focus_score >= 65 ? "var(--ok)" : "var(--accent)" }}>
+              <span className="num" style={{ fontSize: 12, color: stats.focus_score >= 65 ? "var(--ok)" : "var(--accent)" }}>
                 清醒指数 {stats.focus_score}
               </span>
             </div>
             <div>
               <div style={{ display: "flex", alignItems: "baseline", gap: 8 }}>
                 <span className="kpi-value">{stats.learning_ratio}%</span>
-                <span style={{ fontSize: 12.5, color: "var(--muted)" }}>主动学习占比</span>
+                <span style={{ fontSize: 12, color: "var(--muted)" }}>主动学习占比</span>
               </div>
               <div className="energy-bar" style={{ marginTop: 12 }}>
                 <motion.div
@@ -393,7 +392,7 @@ export const DailyView: React.FC<Props> = ({
           <div className="card" style={{ display: "grid", gap: 12, alignContent: "space-between" }}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline" }}>
               <span className="kpi-label">高峰与作息</span>
-              <span style={{ fontSize: 12.5, color: stats.late_night_videos > 2 ? "var(--warn)" : "var(--ok)" }}>
+              <span style={{ fontSize: 12, color: stats.late_night_videos > 2 ? "var(--warn)" : "var(--ok)" }}>
                 {stats.late_night_videos > 2 ? "注意早睡" : "作息平稳"}
               </span>
             </div>
@@ -402,18 +401,18 @@ export const DailyView: React.FC<Props> = ({
                 <div className="kpi-value">
                   {stats.peak_hour >= 0 ? `${String(stats.peak_hour).padStart(2, "0")}:00` : "--:--"}
                 </div>
-                <div style={{ fontSize: 12.5, color: "var(--muted)", marginTop: 4 }}>活跃高峰时段</div>
+                <div style={{ fontSize: 12, color: "var(--muted)", marginTop: 4 }}>活跃高峰时段</div>
               </div>
               <div style={{ textAlign: "right" }}>
                 <div className="kpi-value" style={{ fontSize: 24 }}>
                   {stats.late_night_videos} <span style={{ fontSize: 13, fontWeight: 400, color: "var(--muted)" }}>条</span>
                 </div>
-                <div className="num" style={{ fontSize: 12.5, color: "var(--muted)", marginTop: 4 }}>
+                <div className="num" style={{ fontSize: 12, color: "var(--muted)", marginTop: 4 }}>
                   深夜 {stats.late_night_minutes} 分钟
                 </div>
               </div>
             </div>
-            <div className="num" style={{ fontSize: 12.5, color: "var(--muted)" }}>
+            <div className="num" style={{ fontSize: 12, color: "var(--muted)" }}>
               23:00–05:00 计入深夜时段
             </div>
           </div>
@@ -478,12 +477,11 @@ export const DailyView: React.FC<Props> = ({
             </div>
 
             <div className="sub-stage-wrap">
-              <AnimatePresence mode="popLayout" initial={false}>
                 {insightTab === "ai" && hasAiText ? (
                   <MotionStage key="insight-ai" direction={-1}>
                     <div style={{ display: "grid", gap: 12 }}>
                       {data?.report?.ai_structured?.headline && (
-                        <div className="card-subtle" style={{ borderLeft: "3px solid var(--accent)", fontSize: 14.5, fontWeight: 500 }}>
+                        <div className="card-subtle" style={{ borderLeft: "3px solid var(--accent)", fontSize: 14, fontWeight: 500 }}>
                           {data.report.ai_structured.headline}
                         </div>
                       )}
@@ -492,7 +490,7 @@ export const DailyView: React.FC<Props> = ({
                         data.report.ai_structured.learned_points.length > 0 && (
                           <div style={{ display: "grid", gap: 6 }}>
                             <div className="kpi-label">关键收获</div>
-                            <ul style={{ paddingLeft: 18, display: "grid", gap: 5, fontSize: 13.5, color: "var(--text-secondary)" }}>
+                            <ul style={{ paddingLeft: 18, display: "grid", gap: 5, fontSize: 14, color: "var(--text-secondary)" }}>
                               {data.report.ai_structured.learned_points.map((pt: string, idx: number) => (
                                 <li key={idx}>{pt}</li>
                               ))}
@@ -531,7 +529,7 @@ export const DailyView: React.FC<Props> = ({
                       <div style={{ display: "grid", gap: 14 }}>
                         <div
                           className="card-subtle"
-                          style={{ borderLeft: "3px solid var(--accent)", fontSize: 14.5, fontWeight: 500 }}
+                          style={{ borderLeft: "3px solid var(--accent)", fontSize: 14, fontWeight: 500 }}
                         >
                           {highlights.headline}
                         </div>
@@ -555,7 +553,7 @@ export const DailyView: React.FC<Props> = ({
                                 }}
                               >
                                 <div style={{ minWidth: 0 }}>
-                                  <div style={{ fontWeight: 500, fontSize: 13.5, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                                  <div style={{ fontWeight: 500, fontSize: 14, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                                     {lp.title}
                                   </div>
                                   <div className="num" style={{ fontSize: 12, color: "var(--muted)" }}>
@@ -589,7 +587,7 @@ export const DailyView: React.FC<Props> = ({
                                 <span style={{ fontSize: 13, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                                   {hp.title}
                                 </span>
-                                <span className="num" style={{ fontSize: 12.5, color: "var(--accent)", whiteSpace: "nowrap" }}>
+                                <span className="num" style={{ fontSize: 12, color: "var(--accent)", whiteSpace: "nowrap" }}>
                                   看到 {hp.pct}%
                                 </span>
                               </a>
@@ -602,7 +600,6 @@ export const DailyView: React.FC<Props> = ({
                     )}
                   </MotionStage>
                 )}
-              </AnimatePresence>
             </div>
           </div>
 
@@ -630,7 +627,7 @@ export const DailyView: React.FC<Props> = ({
                         transition={{ duration: 0.45, delay: idx * 0.04, ease: EASE_APPLE }}
                       />
                     </div>
-                    <span className="num" style={{ fontSize: 12.5, color: "var(--muted)", textAlign: "right" }}>
+                    <span className="num" style={{ fontSize: 12, color: "var(--muted)", textAlign: "right" }}>
                       {tp.minutes} 分
                     </span>
                   </div>

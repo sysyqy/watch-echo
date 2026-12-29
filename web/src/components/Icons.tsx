@@ -68,8 +68,8 @@ export const IconChart: React.FC<IconProps> = ({ size = 16 }) => (
 export const IconSliders: React.FC<IconProps> = ({ size = 16 }) => (
   <svg {...base(size)}>
     <path d="M3.5 6h13M3.5 14h13" />
-    <circle cx="7.5" cy="6" r="2" fill="var(--surface)" />
-    <circle cx="13" cy="14" r="2" fill="var(--surface)" />
+    <circle cx="7.5" cy="6" r="2" fill="var(--thumb-bg)" />
+    <circle cx="13" cy="14" r="2" fill="var(--thumb-bg)" />
   </svg>
 );
 

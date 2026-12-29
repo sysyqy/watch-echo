@@ -1,6 +1,7 @@
 /** 「设置」视图：三平台统一账号与同步页、分厂商独立 AI 密钥、全库检索、局域网手机端访问与本地备份。 */
 
 import React, { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { AnimatePresence, motion } from "framer-motion";
 import {
   api,
@@ -28,6 +29,7 @@ import {
 } from "../components/Icons";
 import { MarkdownBlock } from "../components/MarkdownBlock";
 import { BuildContainer, BuildItem, EASE_APPLE, ExpandCollapse, MotionStage, SPRING_SMOOTH } from "../components/Motion";
+import { ToggleSwitch } from "../components/ToggleSwitch";
 import { VideoCard } from "../components/VideoCard";
 import { getCache, invalidateCache, setCache } from "../store/cache";
 
@@ -435,7 +437,6 @@ export const SettingsView: React.FC<Props> = ({
       </BuildItem>
 
       <BuildItem className="sub-stage-wrap">
-        <AnimatePresence mode="popLayout" initial={false} custom={subDir}>
           {subTab === "account" && (
             <MotionStage key="set-account" direction={subDir}>
               {/* 1. 三平台等高并排总览卡（B站 | 抖音 | 油管，严格对齐） */}
@@ -445,8 +446,7 @@ export const SettingsView: React.FC<Props> = ({
                   <div className="card-head" style={{ marginBottom: 0 }}>
                     <div className="card-title">B站</div>
                     <span className="sync-hint">
-                      <span className={`status-dot ${auth.logged_in ? "ok" : "warn"}`} />
-                      <span>{platCounts.bilibili || 0} 条</span>
+                      <span>{auth.logged_in ? `已连接 · ${platCounts.bilibili || 0} 条` : `${platCounts.bilibili || 0} 条`}</span>
                     </span>
                   </div>
 
@@ -473,7 +473,7 @@ export const SettingsView: React.FC<Props> = ({
                     )}
 
                     <ExpandCollapse open={Boolean(syncProgress)}>
-                      <div className="card-subtle" style={{ fontSize: 12.5, color: "var(--accent)" }}>
+                      <div className="card-subtle" style={{ fontSize: 12, color: "var(--accent)" }}>
                         {syncProgress}
                       </div>
                     </ExpandCollapse>
@@ -483,10 +483,10 @@ export const SettingsView: React.FC<Props> = ({
                         <div className="qr-frame" style={{ width: 152, height: 152, padding: 8 }}>
                           {qr && <img src={qr.qr_data_uri} alt="B站扫码登录二维码" />}
                         </div>
-                        <div style={{ fontSize: 12.5, color: "var(--accent)" }}>{qrMessage}</div>
+                        <div style={{ fontSize: 12, color: "var(--accent)" }}>{qrMessage}</div>
                       </div>
                     </ExpandCollapse>
-                    {!qr && qrMessage && <div style={{ fontSize: 12.5, color: "var(--muted)" }}>{qrMessage}</div>}
+                    {!qr && qrMessage && <div style={{ fontSize: 12, color: "var(--muted)" }}>{qrMessage}</div>}
 
                     <ExpandCollapse open={showManual}>
                       <div className="card-subtle" style={{ display: "grid", gap: 8 }}>
@@ -537,7 +537,7 @@ export const SettingsView: React.FC<Props> = ({
                   </div>
 
                   <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
-                    <button type="button" className="btn btn-sm btn-primary" onClick={startQrLogin}>
+                    <button type="button" className={`btn btn-sm ${auth.logged_in ? "" : "btn-primary"}`} onClick={startQrLogin}>
                       {auth.logged_in ? "重新扫码" : "扫码登录"}
                     </button>
                     <button
@@ -580,8 +580,8 @@ export const SettingsView: React.FC<Props> = ({
                   <div className="card-head" style={{ marginBottom: 0 }}>
                     <div className="card-title">抖音</div>
                     <span className="sync-hint">
-                      <span className={`status-dot ${dyRunning ? "warn" : (platCounts.douyin || 0) > 0 ? "ok" : ""}`} />
-                      <span>{platCounts.douyin || 0} 条</span>
+                      {dyRunning && <span className="status-dot warn" />}
+                      <span>{dyRunning ? `同步中 · ${platCounts.douyin || 0} 条` : `${platCounts.douyin || 0} 条`}</span>
                     </span>
                   </div>
 
@@ -615,7 +615,11 @@ export const SettingsView: React.FC<Props> = ({
                   <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
                     {!dyRunning ? (
                       <>
-                        <button type="button" className="btn btn-sm btn-primary" onClick={() => handleStartCapture("douyin", "qr")}>
+                        <button
+                          type="button"
+                          className={`btn btn-sm ${(platCounts.douyin || 0) > 0 ? "btn-soft" : "btn-primary"}`}
+                          onClick={() => handleStartCapture("douyin", "qr")}
+                        >
                           扫码同步
                         </button>
                         <button type="button" className="btn btn-sm" onClick={() => handleStartCapture("douyin", "window")}>
@@ -655,8 +659,8 @@ export const SettingsView: React.FC<Props> = ({
                   <div className="card-head" style={{ marginBottom: 0 }}>
                     <div className="card-title">油管</div>
                     <span className="sync-hint">
-                      <span className={`status-dot ${ytRunning ? "warn" : (platCounts.youtube || 0) > 0 ? "ok" : ""}`} />
-                      <span>{platCounts.youtube || 0} 条</span>
+                      {ytRunning && <span className="status-dot warn" />}
+                      <span>{ytRunning ? `同步中 · ${platCounts.youtube || 0} 条` : `${platCounts.youtube || 0} 条`}</span>
                     </span>
                   </div>
 
@@ -682,7 +686,7 @@ export const SettingsView: React.FC<Props> = ({
                   <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
                     <button
                       type="button"
-                      className="btn btn-sm btn-primary"
+                      className={`btn btn-sm ${(platCounts.youtube || 0) > 0 ? "btn-soft" : "btn-primary"}`}
                       onClick={async () => {
                         try {
                           const r = await api.openLocalPath("extension");
@@ -727,7 +731,7 @@ export const SettingsView: React.FC<Props> = ({
               <div className="card" style={{ display: "grid", gap: 16 }}>
                 <div className="card-head" style={{ marginBottom: 0 }}>
                   <div className="card-title">本地档案与文件导入</div>
-                  <span className="num" style={{ fontSize: 12.5, color: "var(--muted)" }}>
+                  <span className="num" style={{ fontSize: 12, color: "var(--muted)" }}>
                     合计 {bootstrap.overview.total_items} 条
                   </span>
                 </div>
@@ -909,14 +913,14 @@ export const SettingsView: React.FC<Props> = ({
               </div>
             </div>
 
-            <label className="checkbox-row">
-              <input
-                type="checkbox"
+            <div className="card-subtle">
+              <ToggleSwitch
                 checked={aiForm.enabled}
-                onChange={(e) => setAiForm({ ...aiForm, enabled: e.target.checked })}
+                onChange={(next) => setAiForm({ ...aiForm, enabled: next })}
+                label="启用 AI 智能复盘"
+                description="用于每日复盘、视频要点提炼与对话整理笔记"
               />
-              <span>启用 AI 每日复盘、视频要点提炼与对话改笔记</span>
-            </label>
+            </div>
 
             <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
               <button type="button" className="btn btn-primary" onClick={handleSaveAi}>
@@ -1018,7 +1022,7 @@ export const SettingsView: React.FC<Props> = ({
             </button>
           </div>
 
-          <div style={{ fontSize: 12.5, color: "var(--muted)" }} className="num">
+          <div style={{ fontSize: 12, color: "var(--muted)" }} className="num">
             共找到 {searchRes.total} 条记录
           </div>
 
@@ -1067,7 +1071,7 @@ export const SettingsView: React.FC<Props> = ({
                 )}
                 {netInfo?.firewall_command && (
                   <div className="firewall-box">
-                    <code className="mono" style={{ fontSize: 11.5, wordBreak: "break-all" }}>
+                    <code className="mono" style={{ fontSize: 12, wordBreak: "break-all" }}>
                       {netInfo.firewall_command}
                     </code>
                     <button
@@ -1082,22 +1086,19 @@ export const SettingsView: React.FC<Props> = ({
                     </button>
                   </div>
                 )}
-                <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
-                  <label className="checkbox-row" style={{ alignItems: "center" }}>
-                    <input
-                      type="checkbox"
-                      checked={lanEnabled}
-                      onChange={async (e) => {
-                        const next = e.target.checked;
-                        setLanEnabled(next);
-                        await api.updateSettings({ lan_access_enabled: next });
-                        const ni = await api.getNetworkInfo();
-                        setNetInfo(ni);
-                        onNotify(next ? "已开启手机局域网访问（从托盘退出并重新打开程序后生效）" : "已恢复仅本机 127.0.0.1 访问");
-                      }}
-                    />
-                    <span>允许同一 Wi-Fi 下的手机浏览器访问</span>
-                  </label>
+                <div className="card-subtle">
+                  <ToggleSwitch
+                    checked={lanEnabled}
+                    onChange={async (next) => {
+                      setLanEnabled(next);
+                      await api.updateSettings({ lan_access_enabled: next });
+                      const ni = await api.getNetworkInfo();
+                      setNetInfo(ni);
+                      onNotify(next ? "已开启手机局域网访问（从托盘退出并重新打开程序后生效）" : "已恢复仅本机 127.0.0.1 访问");
+                    }}
+                    label="允许同一 Wi-Fi 下的手机浏览器访问"
+                    description="变更后需从托盘退出并重新启动程序生效"
+                  />
                 </div>
               </div>
             </div>
@@ -1199,66 +1200,68 @@ export const SettingsView: React.FC<Props> = ({
               </div>
             </MotionStage>
           )}
-        </AnimatePresence>
       </BuildItem>
 
-      <AnimatePresence>
-        {showAiGuide && (
-          <motion.div
-            key="guide-mask"
-            className="modal-mask"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.2, ease: EASE_APPLE }}
-            onClick={() => setShowAiGuide(false)}
-          >
+      {createPortal(
+        <AnimatePresence>
+          {showAiGuide && (
             <motion.div
-              key="guide-panel"
-              className="modal-panel"
-              initial={{ opacity: 0, scale: 0.96, y: 12 }}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.97, y: 8 }}
-              transition={SPRING_SMOOTH}
-              onClick={(e) => e.stopPropagation()}
+              key="guide-mask"
+              className="modal-mask"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.2, ease: EASE_APPLE }}
+              onClick={() => setShowAiGuide(false)}
             >
-              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-                <h2 style={{ fontSize: 18, fontWeight: 600 }}>AI 接入简明教程</h2>
-                <button type="button" className="btn btn-icon" onClick={() => setShowAiGuide(false)}>
-                  <IconClose size={16} />
-                </button>
-              </div>
-              <div style={{ display: "grid", gap: 12 }}>
-                {bootstrap.ai.presets.map((p) => (
-                  <div key={p.id} className="card-subtle" style={{ display: "grid", gap: 6 }}>
-                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-                      <strong style={{ fontSize: 14 }}>{p.name}</strong>
-                      <div style={{ display: "flex", gap: 6 }}>
-                        {p.key_url && (
-                          <a href={p.key_url} target="_blank" rel="noreferrer" className="btn btn-sm btn-soft">
-                            获取 Key <IconExternal size={11} />
-                          </a>
-                        )}
-                        {p.billing_url && (
-                          <a href={p.billing_url} target="_blank" rel="noreferrer" className="btn btn-sm">
-                            充值/用量 <IconExternal size={11} />
-                          </a>
-                        )}
+              <motion.div
+                key="guide-panel"
+                className="modal-panel"
+                initial={{ opacity: 0, scale: 0.96, y: 12 }}
+                animate={{ opacity: 1, scale: 1, y: 0 }}
+                exit={{ opacity: 0, scale: 0.97, y: 8 }}
+                transition={SPRING_SMOOTH}
+                onClick={(e) => e.stopPropagation()}
+              >
+                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+                  <h2 style={{ fontSize: 18, fontWeight: 600 }}>AI 接入简明教程</h2>
+                  <button type="button" className="btn btn-icon" onClick={() => setShowAiGuide(false)}>
+                    <IconClose size={16} />
+                  </button>
+                </div>
+                <div style={{ display: "grid", gap: 12 }}>
+                  {bootstrap.ai.presets.map((p) => (
+                    <div key={p.id} className="card-subtle" style={{ display: "grid", gap: 6 }}>
+                      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                        <strong style={{ fontSize: 14 }}>{p.name}</strong>
+                        <div style={{ display: "flex", gap: 6 }}>
+                          {p.key_url && (
+                            <a href={p.key_url} target="_blank" rel="noreferrer" className="btn btn-sm btn-soft">
+                              获取 Key <IconExternal size={11} />
+                            </a>
+                          )}
+                          {p.billing_url && (
+                            <a href={p.billing_url} target="_blank" rel="noreferrer" className="btn btn-sm">
+                              充值/用量 <IconExternal size={11} />
+                            </a>
+                          )}
+                        </div>
                       </div>
+                      {p.guide_hint && <div style={{ fontSize: 12, color: "var(--muted)" }}>{p.guide_hint}</div>}
+                      {p.base_url && (
+                        <div className="mono" style={{ fontSize: 12, color: "var(--text-secondary)" }}>
+                          Base URL: {p.base_url} · 默认模型: {p.default_model}
+                        </div>
+                      )}
                     </div>
-                    {p.guide_hint && <div style={{ fontSize: 12.5, color: "var(--muted)" }}>{p.guide_hint}</div>}
-                    {p.base_url && (
-                      <div className="mono" style={{ fontSize: 11.5, color: "var(--text-secondary)" }}>
-                        Base URL: {p.base_url} · 默认模型: {p.default_model}
-                      </div>
-                    )}
-                  </div>
-                ))}
-              </div>
+                  ))}
+                </div>
+              </motion.div>
             </motion.div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+          )}
+        </AnimatePresence>,
+        document.body
+      )}
     </BuildContainer>
   );
 };

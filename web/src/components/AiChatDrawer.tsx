@@ -190,7 +190,7 @@ export const AiChatDrawer: React.FC<Props> = ({
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
           <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
             <ProviderAvatar provider={provider} size={26} />
-            <h2 style={{ fontSize: 16.5, fontWeight: 700 }}>AI 对话</h2>
+            <h2 style={{ fontSize: 15, fontWeight: 600 }}>AI 对话</h2>
           </div>
           <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
             <button
@@ -212,14 +212,14 @@ export const AiChatDrawer: React.FC<Props> = ({
 
         {!aiReady && (
           <div className="card-subtle" style={{ display: "grid", gap: 10 }}>
-            <div style={{ fontSize: 13.5, fontWeight: 600 }}>尚未配置 AI 密钥</div>
-            <p style={{ fontSize: 12.5, color: "var(--muted)" }}>
+            <div style={{ fontSize: 14, fontWeight: 600 }}>尚未配置 AI 密钥</div>
+            <p style={{ fontSize: 12, color: "var(--muted)" }}>
               填入 DeepSeek、硅基流动、G家/O家/C家或本地 Ollama 后，即可直接对话修改分类、状态与笔记。
             </p>
             <div>
               <button
                 type="button"
-                className="btn btn-sm btn-primary"
+                className="btn btn-sm btn-soft"
                 onClick={() => {
                   onClose();
                   onGoAiSettings();
@@ -294,7 +294,7 @@ export const AiChatDrawer: React.FC<Props> = ({
 
         <div style={{ display: "grid", gap: 6 }}>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-            <span style={{ fontSize: 11.5, color: "var(--muted)" }}>快捷提问</span>
+            <span style={{ fontSize: 12, color: "var(--muted)" }}>快捷提问</span>
             <button
               type="button"
               className="btn btn-sm"

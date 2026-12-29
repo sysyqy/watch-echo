@@ -1,7 +1,6 @@
 /** 「待看与收藏」视图：细分半截长视频 / 进度 0 待核对 / 稍后再看 / 个人收藏夹明细（支持按收藏夹与关键词筛选预览）。 */
 
 import React, { useEffect, useState } from "react";
-import { AnimatePresence } from "framer-motion";
 import { api, coverSrc, formatDateTimeFull, formatDuration, PlatformKey } from "../api";
 import { GlassTabs } from "../components/GlassTabs";
 import { IconExternal, IconSearch } from "../components/Icons";
@@ -121,7 +120,6 @@ export const AntiDustView: React.FC<Props> = ({ platform, onNotify, onRefreshBoo
       </BuildItem>
 
       <BuildItem className="sub-stage-wrap">
-        <AnimatePresence mode="popLayout" initial={false}>
       {/* 按个人收藏夹浏览与筛选 */}
       {tab === "favorites" ? (
         <MotionStage key="dust-fav">
@@ -184,10 +182,10 @@ export const AntiDustView: React.FC<Props> = ({ platform, onNotify, onRefreshBoo
                         {fi.fav_time > 0 && <span className="num">收藏于 {formatDateTimeFull(fi.fav_time)}</span>}
                         <span className="pill pill-accent">{fi.folder_title || "默认收藏夹"}</span>
                       </div>
-                      {fi.intro && <div style={{ fontSize: 12.5, color: "var(--muted)" }}>{fi.intro}</div>}
+                      {fi.intro && <div style={{ fontSize: 12, color: "var(--muted)" }}>{fi.intro}</div>}
                     </div>
                     <div className="bili-actions">
-                      <a href={fi.url} target="_blank" rel="noreferrer" className="btn btn-sm btn-primary">
+                      <a href={fi.url} target="_blank" rel="noreferrer" className="btn btn-sm btn-soft">
                         去观看 <IconExternal size={12} />
                       </a>
                     </div>
@@ -249,7 +247,7 @@ export const AntiDustView: React.FC<Props> = ({ platform, onNotify, onRefreshBoo
                       </div>
                     </div>
                     <div className="bili-actions">
-                      <a href={tv.url} target="_blank" rel="noreferrer" className="btn btn-sm btn-primary">
+                      <a href={tv.url} target="_blank" rel="noreferrer" className="btn btn-sm btn-soft">
                         去观看 <IconExternal size={12} />
                       </a>
                     </div>
@@ -278,7 +276,6 @@ export const AntiDustView: React.FC<Props> = ({ platform, onNotify, onRefreshBoo
         </div>
         </MotionStage>
       )}
-        </AnimatePresence>
       </BuildItem>
     </BuildContainer>
   );

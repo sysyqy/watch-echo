@@ -111,24 +111,23 @@ export const VideoCard: React.FC<Props> = ({ item, busyTldr, onTldr, onMarkStatu
           )}
         </div>
 
-        {extraNote && <div style={{ fontSize: 12.5, color: "var(--muted)" }}>{extraNote}</div>}
+        {extraNote && <div style={{ fontSize: 12, color: "var(--muted)" }}>{extraNote}</div>}
 
         {item.knowledge_summary && (
           <div
             style={{
-              fontSize: 12.5,
+              fontSize: 12,
               color: "var(--text-secondary)",
               lineHeight: 1.55,
               padding: "8px 12px",
               borderRadius: 10,
               background: "var(--thumb-bg)",
-              border: "1px solid var(--line)",
             }}
           >
             {item.knowledge_summary}
           </div>
         )}
-        {item.user_note && <div style={{ fontSize: 12.5, color: "var(--accent)" }}>笔记：{item.user_note}</div>}
+        {item.user_note && <div style={{ fontSize: 12, color: "var(--accent)" }}>笔记：{item.user_note}</div>}
       </div>
 
       <div className="bili-actions">
