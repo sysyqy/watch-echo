@@ -174,8 +174,8 @@ export const App: React.FC = () => {
         <div className="app-layer consent-shell">
           <div className="consent-box" style={{ maxWidth: 500 }}>
             <h2 style={{ fontSize: 19, fontWeight: 600 }}>无法连接回响本地服务</h2>
-            <p style={{ fontSize: 13.5, color: "var(--muted)", lineHeight: 1.6 }}>{bootError}</p>
-            <div className="card-subtle" style={{ fontSize: 12.5, color: "var(--text-secondary)", lineHeight: 1.6 }}>
+            <p style={{ fontSize: 14, color: "var(--muted)", lineHeight: 1.6 }}>{bootError}</p>
+            <div className="card-subtle" style={{ fontSize: 12, color: "var(--text-secondary)", lineHeight: 1.6 }}>
               如果你正在用手机扫码打开：请在电脑端「设置 -&gt; 数据与手机端」勾选允许局域网访问、重启回响程序，并确保 Windows 防火墙已放行 18765 端口，手机与电脑连接同一 Wi-Fi。
             </div>
             <div style={{ display: "flex", justifyContent: "flex-end" }}>

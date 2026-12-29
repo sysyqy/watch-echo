@@ -18,7 +18,7 @@ export class ErrorBoundary extends React.Component<{ children: React.ReactNode }
         <div className="consent-shell">
           <div className="consent-box" style={{ maxWidth: 480, textAlign: "center" }}>
             <h2 style={{ fontSize: 18, fontWeight: 600 }}>界面加载遇到一点问题</h2>
-            <p style={{ fontSize: 13.5, color: "var(--muted)" }}>{this.state.message}</p>
+            <p style={{ fontSize: 14, color: "var(--muted)" }}>{this.state.message}</p>
             <div style={{ display: "flex", justifyContent: "center", gap: 10 }}>
               <button
                 type="button"

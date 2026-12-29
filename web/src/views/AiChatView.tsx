@@ -398,7 +398,7 @@ export const AiChatView: React.FC<Props> = ({
               <button
                 type="button"
                 className="btn btn-primary"
-                style={{ height: 54, padding: "0 22px" }}
+                style={{ height: 54, padding: "0 22px", borderRadius: "var(--radius-md)" }}
                 disabled={sending || !input.trim()}
                 onClick={() => sendMessage()}
               >

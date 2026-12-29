@@ -298,7 +298,7 @@ export const AiChatDrawer: React.FC<Props> = ({
             <button
               type="button"
               className="btn btn-sm"
-              style={{ height: 24, padding: "0 8px", fontSize: 11.5 }}
+              style={{ height: 24, padding: "0 8px", fontSize: 12 }}
               onClick={() => setPromptOffset((o) => (o + 3) % PROMPT_POOL.length)}
             >
               <IconRefresh size={11} /> 换一批

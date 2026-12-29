@@ -329,7 +329,7 @@ export const KnowledgeView: React.FC<Props> = ({ platform, onNotify, onRefreshBo
 
                 {item.ai_summary && (
                   <div className="card-subtle" style={{ display: "grid", gap: 8 }}>
-                    <div style={{ fontSize: 13.5 }}>{item.ai_summary}</div>
+                    <div style={{ fontSize: 14 }}>{item.ai_summary}</div>
                     {item.takeaways && item.takeaways.length > 0 && (
                       <ul style={{ paddingLeft: 18, fontSize: 12, color: "var(--muted)", display: "grid", gap: 4 }}>
                         {item.takeaways.map((pt, idx) => (

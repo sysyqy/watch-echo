@@ -453,7 +453,7 @@ export const SettingsView: React.FC<Props> = ({
                   <div style={{ display: "grid", gap: 12, alignContent: "start" }}>
                     {auth.logged_in ? (
                       <div className="card-subtle" style={{ display: "grid", gap: 4 }}>
-                        <div style={{ fontWeight: 600, fontSize: 13.5 }}>
+                        <div style={{ fontWeight: 600, fontSize: 14 }}>
                           {auth.profile?.uname || "已登录用户"}
                         </div>
                         <div className="num" style={{ fontSize: 12, color: "var(--muted)" }}>
@@ -600,7 +600,7 @@ export const SettingsView: React.FC<Props> = ({
 
                     <ExpandCollapse open={Boolean(dySession && dySession.state !== "idle")}>
                       {dySession && (
-                        <div className="card-subtle" style={{ display: "grid", gap: 4, fontSize: 12.5 }}>
+                        <div className="card-subtle" style={{ display: "grid", gap: 4, fontSize: 12 }}>
                           <div style={{ fontWeight: 500, color: dyRunning ? "var(--accent)" : "var(--text)" }}>
                             {dySession.message}
                           </div>
@@ -671,7 +671,7 @@ export const SettingsView: React.FC<Props> = ({
 
                     <ExpandCollapse open={Boolean(ytSession && ytSession.state !== "idle")}>
                       {ytSession && (
-                        <div className="card-subtle" style={{ display: "grid", gap: 4, fontSize: 12.5 }}>
+                        <div className="card-subtle" style={{ display: "grid", gap: 4, fontSize: 12 }}>
                           <div style={{ fontWeight: 500, color: ytRunning ? "var(--accent)" : "var(--text)" }}>
                             {ytSession.message}
                           </div>
@@ -683,10 +683,11 @@ export const SettingsView: React.FC<Props> = ({
                     </ExpandCollapse>
                   </div>
 
-                  <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                  <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
                     <button
                       type="button"
                       className={`btn btn-sm ${(platCounts.youtube || 0) > 0 ? "btn-soft" : "btn-primary"}`}
+                      title="打开随包扩展目录"
                       onClick={async () => {
                         try {
                           const r = await api.openLocalPath("extension");
@@ -696,15 +697,16 @@ export const SettingsView: React.FC<Props> = ({
                         }
                       }}
                     >
-                      打开扩展目录
+                      装扩展
                     </button>
                     <button
                       type="button"
                       className="btn btn-sm"
+                      title="扫描本机浏览器油管观看记录"
                       disabled={browserSyncing === "youtube"}
                       onClick={() => handleBrowserSync("youtube")}
                     >
-                      <IconRefresh size={12} /> {browserSyncing === "youtube" ? "扫描中" : "扫浏览器"}
+                      <IconRefresh size={12} /> {browserSyncing === "youtube" ? "扫描中" : "扫历史"}
                     </button>
                     <a
                       href="https://takeout.google.com/settings/takeout/custom/youtube"
@@ -715,12 +717,12 @@ export const SettingsView: React.FC<Props> = ({
                       Takeout <IconExternal size={11} />
                     </a>
                     {!ytRunning ? (
-                      <button type="button" className="btn btn-sm" onClick={() => handleStartCapture("youtube", "window")}>
-                        登录窗口
+                      <button type="button" className="btn btn-sm" title="打开官方登录窗口同步" onClick={() => handleStartCapture("youtube", "window")}>
+                        登录
                       </button>
                     ) : (
                       <button type="button" className="btn btn-sm btn-danger" onClick={() => handleStopCapture("youtube")}>
-                        结束保存
+                        结束
                       </button>
                     )}
                   </div>

@@ -48,7 +48,7 @@ export const ConsentGate: React.FC<Props> = ({ onAccepted }) => {
             </div>
             <div>
               <h1 style={{ fontSize: 23, fontWeight: 700, letterSpacing: "-0.025em" }}>回响</h1>
-              <p style={{ fontSize: 13.5, color: "var(--muted)", marginTop: 2 }}>
+              <p style={{ fontSize: 14, color: "var(--muted)", marginTop: 2 }}>
                 别让一整天在无意识的滑动里悄然流走，留一面镜子看清今天的时间去了哪里。
               </p>
             </div>
@@ -66,8 +66,7 @@ export const ConsentGate: React.FC<Props> = ({ onAccepted }) => {
             padding: "12px 14px",
             borderRadius: 14,
             background: "var(--surface-subtle)",
-            border: "1px solid var(--line)",
-            fontSize: 12.5,
+            fontSize: 12,
             color: "var(--text-secondary)",
           }}
         >

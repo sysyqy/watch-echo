@@ -1098,6 +1098,11 @@ textarea {
 
 .input,
 .select,
+.select option {
+  background: var(--surface-solid);
+  color: var(--text);
+}
+
 .textarea {
   width: 100%;
   background: var(--surface-subtle);
@@ -1114,6 +1119,11 @@ textarea {
 .textarea:focus {
   border-color: var(--accent);
   background: var(--thumb-bg);
+}
+
+.select option {
+  background: var(--surface-solid);
+  color: var(--text);
 }
 
 .textarea {
@@ -1286,6 +1296,11 @@ textarea {
   color: #4d6bfe;
 }
 
+[data-theme="dark"] .provider-deepseek {
+  background: rgba(99, 132, 255, 0.24);
+  color: #8ab4ff;
+}
+
 .typing-dots {
   display: inline-flex;
   align-items: center;
@@ -1307,7 +1322,7 @@ textarea {
 }
 
 .prompt-chip-btn {
-  border: 1px solid var(--line);
+  border: 1px solid transparent;
   background: var(--surface-subtle);
   color: var(--text-secondary);
   border-radius: 12px;
@@ -1419,7 +1434,7 @@ textarea {
 .chat-bubble.assistant {
   align-self: flex-start;
   background: var(--surface-subtle);
-  border: 1px solid var(--line);
+  border: none;
   color: var(--text);
 }
 
